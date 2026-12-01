@@ -620,7 +620,7 @@ export const Chapter2: React.FC<Chapter2Props> = ({ onBackToHome, onPrevChapter,
   const quizScore = Math.round((quizCorrectCount / CHAPTER_2_QUIZ.length) * 100);
 
   return (
-    <div className="module-page-container animate-fade-in">
+    <div className="module-page-container chapter2-scope animate-fade-in">
       {/* 1. Bilah Breadcrumb & Navigasi Atas */}
       <div className="module-top-bar">
         <button
@@ -1306,8 +1306,8 @@ export const Chapter2: React.FC<Chapter2Props> = ({ onBackToHome, onPrevChapter,
                 <div className="collision-arena-header">
                   <div>
                     <span className="arena-title">ARENA BENTURAN SUBMIKROSKOPIS</span>
-                    <div style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                      Target Ikatan Baru: Atom <strong>N (Biru)</strong> harus menumbuk atom <strong>O ujung (Merah)</strong> milik O₃
+                    <div style={{ fontSize: '0.85rem', color: '#1e293b', fontWeight: 500 }}>
+                      Target Ikatan Baru: Atom <strong style={{ color: '#1d4ed8' }}>N (Biru)</strong> harus menumbuk atom <strong style={{ color: '#dc2626' }}>O ujung (Merah)</strong> milik O₃
                     </div>
                   </div>
 
@@ -1315,20 +1315,30 @@ export const Chapter2: React.FC<Chapter2Props> = ({ onBackToHome, onPrevChapter,
                     <button
                       type="button"
                       className="btn btn-primary"
-                      style={{ fontSize: '0.85rem', padding: '0.45rem 1.15rem' }}
+                      style={{ fontSize: '0.88rem', padding: '0.6rem 1.25rem' }}
                       onClick={handleRunCollision}
                       disabled={isColliding}
                     >
-                      {isColliding ? '⏳ Menabrak...' : '🚀 Jalankan Tumbukan Partikel'}
+                      {isColliding ? '⏳ Sedang Bertumbukan...' : '🚀 Jalankan Tumbukan Partikel'}
                     </button>
                   </div>
                 </div>
 
                 <div style={{ position: 'relative' }}>
-                  <svg viewBox="0 0 540 200" className="collision-svg-stage">
+                  <svg viewBox="0 0 540 205" className="collision-svg-stage">
+                    {/* Latar Grid Halus Cerah */}
+                    <defs>
+                      <pattern id="arenaLightGrid" width="30" height="30" patternUnits="userSpaceOnUse">
+                        <path d="M 30 0 L 0 0 0 30" fill="none" stroke="#f1f5f9" strokeWidth="1" />
+                      </pattern>
+                    </defs>
+                    <rect width="540" height="205" fill="url(#arenaLightGrid)" />
+
                     {/* Sumbu & Titik Temu Tengah */}
-                    <line x1="270" y1="20" x2="270" y2="176" stroke="#1e293b" strokeDasharray="4" />
-                    <text x="270" y="192" fill="#64748b" fontSize="10" textAnchor="middle">Zona Benturan (Collision Zone)</text>
+                    <line x1="270" y1="18" x2="270" y2="176" stroke="#94a3b8" strokeDasharray="4" strokeWidth="1.5" />
+                    <text x="270" y="193" fill="#334155" fontSize="11" fontWeight="bold" textAnchor="middle">
+                      Zona Benturan (Collision Zone)
+                    </text>
 
                     {/* Helper visual posisi atom NO:
                         Jika orientasi TEPAT: O di kiri (-14), N di kanan (+16) sehingga N menghadap O3!
@@ -1336,45 +1346,45 @@ export const Chapter2: React.FC<Chapter2Props> = ({ onBackToHome, onPrevChapter,
                     {collisionStep === 'idle' && (
                       <>
                         {/* MOLEKUL 1: NO (KIRI) */}
-                        <g transform="translate(85, 100)">
+                        <g transform="translate(85, 98)">
                           {simOrientationRight ? (
                             <>
-                              <circle cx="-14" cy="0" r="14" fill="#ef4444" />
+                              <circle cx="-14" cy="0" r="14" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
                               <text x="-14" y="4" fill="#ffffff" fontSize="11" fontWeight="bold" textAnchor="middle">O</text>
-                              <circle cx="16" cy="0" r="16" fill="#3b82f6" stroke="#38bdf8" strokeWidth="2" />
+                              <circle cx="16" cy="0" r="16" fill="#2563eb" stroke="#1e40af" strokeWidth="2" />
                               <text x="16" y="5" fill="#ffffff" fontSize="11" fontWeight="bold" textAnchor="middle">N</text>
-                              <text x="0" y="34" fill="#93c5fd" fontSize="11" textAnchor="middle" fontWeight="bold">O=N (Orientasi Tepat)</text>
+                              <text x="0" y="36" fill="#1d4ed8" fontSize="11.5" textAnchor="middle" fontWeight="bold">O=N (Orientasi Tepat)</text>
                             </>
                           ) : (
                             <>
-                              <circle cx="-16" cy="0" r="16" fill="#3b82f6" />
+                              <circle cx="-16" cy="0" r="16" fill="#2563eb" stroke="#1e40af" strokeWidth="1.5" />
                               <text x="-16" y="5" fill="#ffffff" fontSize="11" fontWeight="bold" textAnchor="middle">N</text>
-                              <circle cx="14" cy="0" r="14" fill="#ef4444" stroke="#f87171" strokeWidth="2" />
+                              <circle cx="14" cy="0" r="14" fill="#ef4444" stroke="#b91c1c" strokeWidth="2" />
                               <text x="14" y="4" fill="#ffffff" fontSize="11" fontWeight="bold" textAnchor="middle">O</text>
-                              <text x="0" y="34" fill="#fca5a5" fontSize="11" textAnchor="middle" fontWeight="bold">N=O (Orientasi Keliru)</text>
+                              <text x="0" y="36" fill="#dc2626" fontSize="11.5" textAnchor="middle" fontWeight="bold">N=O (Orientasi Keliru)</text>
                             </>
                           )}
                           {/* Panah indikator energi kinetik */}
                           {simEnergyHigh ? (
-                            <path d="M 42 0 L 82 0 M 74 -5 L 82 0 L 74 5" fill="none" stroke="#facc15" strokeWidth="3" />
+                            <path d="M 42 0 L 82 0 M 74 -5 L 82 0 L 74 5" fill="none" stroke="#d97706" strokeWidth="3.2" />
                           ) : (
-                            <path d="M 42 0 L 62 0 M 56 -4 L 62 0 L 56 4" fill="none" stroke="#94a3b8" strokeWidth="2" strokeDasharray="3" />
+                            <path d="M 42 0 L 62 0 M 56 -4 L 62 0 L 56 4" fill="none" stroke="#64748b" strokeWidth="2.2" strokeDasharray="3" />
                           )}
                         </g>
 
                         {/* MOLEKUL 2: O3 (KANAN) */}
-                        <g transform="translate(435, 100)">
-                          <circle cx="-22" cy="0" r="13" fill="#ef4444" />
-                          <circle cx="0" cy="-8" r="14" fill="#ef4444" />
-                          <circle cx="22" cy="0" r="13" fill="#ef4444" />
+                        <g transform="translate(435, 98)">
+                          <circle cx="-22" cy="0" r="13" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
+                          <circle cx="0" cy="-8" r="14" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
+                          <circle cx="22" cy="0" r="13" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
                           <text x="-22" y="4" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">O</text>
                           <text x="0" y="-4" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">O</text>
                           <text x="22" y="4" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">O</text>
-                          <text x="0" y="34" fill="#fca5a5" fontSize="11" textAnchor="middle" fontWeight="bold">O₃ (Ozon)</text>
+                          <text x="0" y="36" fill="#b91c1c" fontSize="11.5" textAnchor="middle" fontWeight="bold">O₃ (Ozon)</text>
                           {simEnergyHigh ? (
-                            <path d="M -42 0 L -82 0 M -74 -5 L -82 0 L -74 5" fill="none" stroke="#facc15" strokeWidth="3" />
+                            <path d="M -42 0 L -82 0 M -74 -5 L -82 0 L -74 5" fill="none" stroke="#d97706" strokeWidth="3.2" />
                           ) : (
-                            <path d="M -42 0 L -62 0 M -56 -4 L -62 0 L -56 4" fill="none" stroke="#94a3b8" strokeWidth="2" strokeDasharray="3" />
+                            <path d="M -42 0 L -62 0 M -56 -4 L -62 0 L -56 4" fill="none" stroke="#64748b" strokeWidth="2.2" strokeDasharray="3" />
                           )}
                         </g>
                       </>
@@ -1383,33 +1393,33 @@ export const Chapter2: React.FC<Chapter2Props> = ({ onBackToHome, onPrevChapter,
                     {/* TAHAP MENDEKAT (APPROACHING) */}
                     {collisionStep === 'approaching' && (
                       <>
-                        <g transform="translate(200, 100)">
+                        <g transform="translate(200, 98)">
                           {simOrientationRight ? (
                             <>
-                              <circle cx="-14" cy="0" r="14" fill="#ef4444" />
+                              <circle cx="-14" cy="0" r="14" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
                               <text x="-14" y="4" fill="#ffffff" fontSize="11" fontWeight="bold" textAnchor="middle">O</text>
-                              <circle cx="16" cy="0" r="16" fill="#3b82f6" />
+                              <circle cx="16" cy="0" r="16" fill="#2563eb" stroke="#1e40af" strokeWidth="1.5" />
                               <text x="16" y="5" fill="#ffffff" fontSize="11" fontWeight="bold" textAnchor="middle">N</text>
                             </>
                           ) : (
                             <>
-                              <circle cx="-16" cy="0" r="16" fill="#3b82f6" />
+                              <circle cx="-16" cy="0" r="16" fill="#2563eb" stroke="#1e40af" strokeWidth="1.5" />
                               <text x="-16" y="5" fill="#ffffff" fontSize="11" fontWeight="bold" textAnchor="middle">N</text>
-                              <circle cx="14" cy="0" r="14" fill="#ef4444" />
+                              <circle cx="14" cy="0" r="14" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
                               <text x="14" y="4" fill="#ffffff" fontSize="11" fontWeight="bold" textAnchor="middle">O</text>
                             </>
                           )}
-                          <line x1={simEnergyHigh ? -55 : -35} y1="0" x2="-32" y2="0" stroke={simEnergyHigh ? '#facc15' : '#64748b'} strokeWidth={simEnergyHigh ? 3.5 : 2} />
+                          <line x1={simEnergyHigh ? -55 : -35} y1="0" x2="-32" y2="0" stroke={simEnergyHigh ? '#d97706' : '#64748b'} strokeWidth={simEnergyHigh ? 3.5 : 2} />
                         </g>
 
-                        <g transform="translate(340, 100)">
-                          <circle cx="-22" cy="0" r="13" fill="#ef4444" />
-                          <circle cx="0" cy="-8" r="14" fill="#ef4444" />
-                          <circle cx="22" cy="0" r="13" fill="#ef4444" />
+                        <g transform="translate(340, 98)">
+                          <circle cx="-22" cy="0" r="13" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
+                          <circle cx="0" cy="-8" r="14" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
+                          <circle cx="22" cy="0" r="13" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
                           <text x="-22" y="4" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">O</text>
                           <text x="0" y="-4" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">O</text>
                           <text x="22" y="4" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">O</text>
-                          <line x1={simEnergyHigh ? 55 : 35} y1="0" x2="38" y2="0" stroke={simEnergyHigh ? '#facc15' : '#64748b'} strokeWidth={simEnergyHigh ? 3.5 : 2} />
+                          <line x1={simEnergyHigh ? 55 : 35} y1="0" x2="38" y2="0" stroke={simEnergyHigh ? '#d97706' : '#64748b'} strokeWidth={simEnergyHigh ? 3.5 : 2} />
                         </g>
                       </>
                     )}
@@ -1419,50 +1429,50 @@ export const Chapter2: React.FC<Chapter2Props> = ({ onBackToHome, onPrevChapter,
                       <>
                         {selectedScenario === 'high-correct' ? (
                           // Kompleks Teraktivasi Berpendar
-                          <g transform="translate(270, 100)">
-                            <circle cx="0" cy="0" r="54" fill="rgba(245, 158, 11, 0.25)" stroke="#f59e0b" strokeWidth="2.5" strokeDasharray="4" />
-                            <circle cx="-38" cy="0" r="13" fill="#ef4444" />
+                          <g transform="translate(270, 98)">
+                            <circle cx="0" cy="0" r="54" fill="rgba(245, 158, 11, 0.18)" stroke="#d97706" strokeWidth="2.5" strokeDasharray="4" />
+                            <circle cx="-38" cy="0" r="13" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
                             <text x="-38" y="4" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">O</text>
-                            <circle cx="-12" cy="0" r="15" fill="#3b82f6" />
+                            <circle cx="-12" cy="0" r="15" fill="#2563eb" stroke="#1e40af" strokeWidth="1.5" />
                             <text x="-12" y="5" fill="#ffffff" fontSize="11" fontWeight="bold" textAnchor="middle">N</text>
-                            <circle cx="14" cy="0" r="13" fill="#ef4444" stroke="#facc15" strokeWidth="2.5" />
+                            <circle cx="14" cy="0" r="13" fill="#ef4444" stroke="#d97706" strokeWidth="2.5" />
                             <text x="14" y="4" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">O</text>
-                            <circle cx="36" cy="-8" r="13" fill="#ef4444" />
+                            <circle cx="36" cy="-8" r="13" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
                             <text x="36" y="-4" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">O</text>
-                            <circle cx="56" cy="0" r="13" fill="#ef4444" />
+                            <circle cx="56" cy="0" r="13" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
                             <text x="56" y="4" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">O</text>
-                            <text x="8" y="-38" fill="#fbbf24" fontSize="12" fontWeight="bold" textAnchor="middle">
+                            <text x="8" y="-38" fill="#b45309" fontSize="12" fontWeight="bold" textAnchor="middle">
                               [O=N···O···O₂]‡ (Kompleks Teraktivasi)
                             </text>
                           </g>
                         ) : (
                           // Benturan Memantul Tanpa Reaksi (5 atom tetap terpisah ikatannya)
-                          <g transform="translate(270, 100)">
+                          <g transform="translate(270, 98)">
                             {simOrientationRight ? (
                               <>
-                                <circle cx="-42" cy="0" r="13" fill="#ef4444" />
+                                <circle cx="-42" cy="0" r="13" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
                                 <text x="-42" y="4" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">O</text>
-                                <circle cx="-16" cy="0" r="15" fill="#3b82f6" />
+                                <circle cx="-16" cy="0" r="15" fill="#2563eb" stroke="#1e40af" strokeWidth="1.5" />
                                 <text x="-16" y="5" fill="#ffffff" fontSize="11" fontWeight="bold" textAnchor="middle">N</text>
                               </>
                             ) : (
                               <>
-                                <circle cx="-42" cy="0" r="15" fill="#3b82f6" />
+                                <circle cx="-42" cy="0" r="15" fill="#2563eb" stroke="#1e40af" strokeWidth="1.5" />
                                 <text x="-42" y="5" fill="#ffffff" fontSize="11" fontWeight="bold" textAnchor="middle">N</text>
-                                <circle cx="-16" cy="0" r="13" fill="#ef4444" />
+                                <circle cx="-16" cy="0" r="13" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
                                 <text x="-16" y="4" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">O</text>
                               </>
                             )}
-                            <circle cx="14" cy="0" r="13" fill="#ef4444" />
+                            <circle cx="14" cy="0" r="13" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
                             <text x="14" y="4" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">O</text>
-                            <circle cx="36" cy="-8" r="13" fill="#ef4444" />
+                            <circle cx="36" cy="-8" r="13" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
                             <text x="36" y="-4" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">O</text>
-                            <circle cx="56" cy="0" r="13" fill="#ef4444" />
+                            <circle cx="56" cy="0" r="13" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
                             <text x="56" y="4" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">O</text>
 
-                            <line x1="-5" y1="-22" x2="7" y2="22" stroke="#ef4444" strokeWidth="3" />
-                            <line x1="7" y1="-22" x2="-5" y2="22" stroke="#ef4444" strokeWidth="3" />
-                            <text x="4" y="-34" fill="#f87171" fontSize="11" fontWeight="bold" textAnchor="middle">
+                            <line x1="-5" y1="-22" x2="7" y2="22" stroke="#dc2626" strokeWidth="3" />
+                            <line x1="7" y1="-22" x2="-5" y2="22" stroke="#dc2626" strokeWidth="3" />
+                            <text x="4" y="-34" fill="#dc2626" fontSize="11.5" fontWeight="bold" textAnchor="middle">
                               {!simEnergyHigh && !simOrientationRight
                                 ? 'Energi Kurang & Orientasi Keliru → Memantul!'
                                 : !simOrientationRight
@@ -1480,54 +1490,54 @@ export const Chapter2: React.FC<Chapter2Props> = ({ onBackToHome, onPrevChapter,
                         {selectedScenario === 'high-correct' ? (
                           // Berhasil Reaksi: NO2 dan O2
                           <>
-                            <g transform="translate(140, 100)">
-                              <circle cx="-14" cy="8" r="13" fill="#ef4444" />
+                            <g transform="translate(140, 98)">
+                              <circle cx="-14" cy="8" r="13" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
                               <text x="-14" y="12" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">O</text>
-                              <circle cx="0" cy="-6" r="15" fill="#3b82f6" />
+                              <circle cx="0" cy="-6" r="15" fill="#2563eb" stroke="#1e40af" strokeWidth="1.5" />
                               <text x="0" y="-1" fill="#ffffff" fontSize="11" fontWeight="bold" textAnchor="middle">N</text>
-                              <circle cx="14" cy="8" r="13" fill="#ef4444" />
+                              <circle cx="14" cy="8" r="13" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
                               <text x="14" y="12" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">O</text>
-                              <text x="0" y="38" fill="#86efac" fontSize="12" fontWeight="bold" textAnchor="middle">NO₂ (Produk Baru)</text>
+                              <text x="0" y="38" fill="#15803d" fontSize="12" fontWeight="bold" textAnchor="middle">NO₂ (Produk Baru)</text>
                             </g>
-                            <g transform="translate(400, 100)">
-                              <circle cx="-13" cy="0" r="13" fill="#ef4444" />
-                              <circle cx="13" cy="0" r="13" fill="#ef4444" />
+                            <g transform="translate(400, 98)">
+                              <circle cx="-13" cy="0" r="13" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
+                              <circle cx="13" cy="0" r="13" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
                               <text x="-13" y="4" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">O</text>
                               <text x="13" y="4" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">O</text>
-                              <text x="0" y="38" fill="#86efac" fontSize="12" fontWeight="bold" textAnchor="middle">O₂ (Produk Baru)</text>
+                              <text x="0" y="38" fill="#15803d" fontSize="12" fontWeight="bold" textAnchor="middle">O₂ (Produk Baru)</text>
                             </g>
                           </>
                         ) : (
                           // Gagal Reaksi: Molekul Memantul Kembali tanpa perubahan ikatan
                           <>
-                            <g transform="translate(85, 100)">
+                            <g transform="translate(85, 98)">
                               {simOrientationRight ? (
                                 <>
-                                  <circle cx="-14" cy="0" r="14" fill="#ef4444" />
+                                  <circle cx="-14" cy="0" r="14" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
                                   <text x="-14" y="4" fill="#ffffff" fontSize="11" fontWeight="bold" textAnchor="middle">O</text>
-                                  <circle cx="16" cy="0" r="16" fill="#3b82f6" />
+                                  <circle cx="16" cy="0" r="16" fill="#2563eb" stroke="#1e40af" strokeWidth="1.5" />
                                   <text x="16" y="5" fill="#ffffff" fontSize="11" fontWeight="bold" textAnchor="middle">N</text>
                                 </>
                               ) : (
                                 <>
-                                  <circle cx="-16" cy="0" r="16" fill="#3b82f6" />
+                                  <circle cx="-16" cy="0" r="16" fill="#2563eb" stroke="#1e40af" strokeWidth="1.5" />
                                   <text x="-16" y="5" fill="#ffffff" fontSize="11" fontWeight="bold" textAnchor="middle">N</text>
-                                  <circle cx="14" cy="0" r="14" fill="#ef4444" />
+                                  <circle cx="14" cy="0" r="14" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
                                   <text x="14" y="4" fill="#ffffff" fontSize="11" fontWeight="bold" textAnchor="middle">O</text>
                                 </>
                               )}
-                              <text x="0" y="34" fill="#fca5a5" fontSize="11" textAnchor="middle">NO (Tetap / Memantul)</text>
-                              <path d="M -36 0 L -58 0 M -52 -4 L -58 0 L -52 4" fill="none" stroke="#94a3b8" strokeWidth="2" strokeDasharray="3" />
+                              <text x="0" y="36" fill="#dc2626" fontSize="11.5" fontWeight="bold" textAnchor="middle">NO (Tetap / Memantul)</text>
+                              <path d="M -36 0 L -58 0 M -52 -4 L -58 0 L -52 4" fill="none" stroke="#64748b" strokeWidth="2.2" strokeDasharray="3" />
                             </g>
-                            <g transform="translate(435, 100)">
-                              <circle cx="-22" cy="0" r="13" fill="#ef4444" />
-                              <circle cx="0" cy="-8" r="14" fill="#ef4444" />
-                              <circle cx="22" cy="0" r="13" fill="#ef4444" />
+                            <g transform="translate(435, 98)">
+                              <circle cx="-22" cy="0" r="13" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
+                              <circle cx="0" cy="-8" r="14" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
+                              <circle cx="22" cy="0" r="13" fill="#ef4444" stroke="#b91c1c" strokeWidth="1.5" />
                               <text x="-22" y="4" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">O</text>
                               <text x="0" y="-4" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">O</text>
                               <text x="22" y="4" fill="#ffffff" fontSize="10" fontWeight="bold" textAnchor="middle">O</text>
-                              <text x="0" y="34" fill="#fca5a5" fontSize="11" textAnchor="middle">O₃ (Tetap / Memantul)</text>
-                              <path d="M 38 0 L 60 0 M 54 -4 L 60 0 L 54 4" fill="none" stroke="#94a3b8" strokeWidth="2" strokeDasharray="3" />
+                              <text x="0" y="36" fill="#dc2626" fontSize="11.5" fontWeight="bold" textAnchor="middle">O₃ (Tetap / Memantul)</text>
+                              <path d="M 38 0 L 60 0 M 54 -4 L 60 0 L 54 4" fill="none" stroke="#64748b" strokeWidth="2.2" strokeDasharray="3" />
                             </g>
                           </>
                         )}
