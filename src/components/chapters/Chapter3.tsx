@@ -1,10 +1,34 @@
 /**
  * components/chapters/Chapter3.tsx
  * Halaman Lengkap Bab 3: Faktor-Faktor yang Memengaruhi Laju Reaksi
- * Dilengkapi Lab Virtual Interaktif: Penentuan Variabel Bebas, Terikat, Kontrol
+ *
+ * Struktur Kurikulum:
+ * - 5 Subbab Terpisah:
+ *   3.1 Konsentrasi
+ *   3.2 Luas Permukaan
+ *   3.3 Suhu
+ *   3.4 Katalis
+ *   3.5 Tekanan (+ Rangkuman Keseluruhan Bab 3 tunggal di akhir subbab terakhir)
+ * - Halaman Evaluasi Terpisah:
+ *   Evaluasi Formatif Bab 3 (10 soal fenomena baru C2–C4 dengan pengacakan soal & opsi tiap pengulangan)
  */
 import React, { useState } from 'react';
-import { MODULE_3_SECTIONS } from '../../data/modulesData';
+import {
+  CHAPTER_3_TABS,
+  SUBBAB_3_CONTENT,
+  BAB_3_SUMMARY_PILLARS,
+  generateShuffledBab3Quiz,
+  type Chapter3TabId,
+  type FactorSubbabId,
+  type ShuffledQuizQuestion,
+} from './chapter3/chapter3Data';
+import {
+  ConcentrationSimulation,
+  SurfaceAreaSimulation,
+  TemperatureSimulation,
+  CatalystSimulation,
+  PressureSimulation,
+} from './chapter3/FactorSimulations';
 
 interface Chapter3Props {
   onBackToHome: () => void;
@@ -12,78 +36,90 @@ interface Chapter3Props {
   onNextChapter: () => void;
 }
 
-type FactorType = 'konsentrasi' | 'luas_permukaan' | 'suhu' | 'katalis';
+const FACTOR_ORDER: FactorSubbabId[] = [
+  'sec-3-1',
+  'sec-3-2',
+  'sec-3-3',
+  'sec-3-4',
+  'sec-3-5',
+];
 
-export const Chapter3: React.FC<Chapter3Props> = ({ onBackToHome, onPrevChapter, onNextChapter }) => {
-  const [activeSectionId, setActiveSectionId] = useState<string>('sec-3-1');
-  const [selectedFactor, setSelectedFactor] = useState<FactorType>('konsentrasi');
+const renderSimulationByFactor = (subbabId: FactorSubbabId) => {
+  switch (subbabId) {
+    case 'sec-3-1':
+      return <ConcentrationSimulation />;
+    case 'sec-3-2':
+      return <SurfaceAreaSimulation />;
+    case 'sec-3-3':
+      return <TemperatureSimulation />;
+    case 'sec-3-4':
+      return <CatalystSimulation />;
+    case 'sec-3-5':
+      return <PressureSimulation />;
+  }
+};
 
-  // Nilai simulasi kontrol interaktif
-  const [simLevel, setSimLevel] = useState<number>(2); // 1: rendah, 2: sedang, 3: tinggi
-  const [selectedCheck, setSelectedCheck] = useState<string | null>(null);
-  const [showExplanation, setShowExplanation] = useState<boolean>(false);
+export const Chapter3: React.FC<Chapter3Props> = ({
+  onBackToHome,
+  onPrevChapter,
+  onNextChapter,
+}) => {
+  const [activeSectionId, setActiveSectionId] = useState<Chapter3TabId>('sec-3-1');
 
-  const activeSection = MODULE_3_SECTIONS.find((sec) => sec.id === activeSectionId) || MODULE_3_SECTIONS[0];
+  // State Evaluasi Formatif Bab 3 (diacak saat mount dan setiap pengulangan)
+  const [shuffledQuiz, setShuffledQuiz] = useState<ShuffledQuizQuestion[]>(() =>
+    generateShuffledBab3Quiz(),
+  );
+  const [quizAnswers, setQuizAnswers] = useState<Record<number, string>>({});
+  const [quizSubmitted, setQuizSubmitted] = useState<boolean>(false);
+  const [attemptCount, setAttemptCount] = useState<number>(1);
 
-  // Model kalkulasi simulasi terkontrol (Data Model/Simulasi sesuai AGENTS.md & PRD)
-  const getSimulatedData = () => {
-    switch (selectedFactor) {
-      case 'konsentrasi': {
-        const conc = simLevel === 1 ? '0.5 M' : simLevel === 2 ? '1.0 M' : '2.0 M';
-        const time = simLevel === 1 ? 58 : simLevel === 2 ? 30 : 14;
-        const rateRel = simLevel === 1 ? '1x (Lambat)' : simLevel === 2 ? '2x (Sedang)' : '4x (Cepat)';
-        return {
-          testedVar: `Konsentrasi HCl: ${conc}`,
-          timeSec: time,
-          rateRelative: rateRel,
-          controlVars: 'Massa pualam (1 gram butiran), Suhu larutan (25°C), Volume HCl (20 mL)',
-          particleExplanation: 'Partikel asam lebih padat per satuan volume, memperbesar frekuensi tumbukan total antarpartikel.',
-        };
-      }
-      case 'luas_permukaan': {
-        const surface = simLevel === 1 ? 'Bongkahan Besar' : simLevel === 2 ? 'Butiran Sedang' : 'Serbuk Halus';
-        const time = simLevel === 1 ? 85 : simLevel === 2 ? 36 : 10;
-        const rateRel = simLevel === 1 ? '1x (Lambat)' : simLevel === 2 ? '2.4x (Sedang)' : '8.5x (Sangat Cepat)';
-        return {
-          testedVar: `Bentuk Kalsium Karbonat (CaCO₃): ${surface}`,
-          timeSec: time,
-          rateRelative: rateRel,
-          controlVars: 'Massa total pualam (1 gram), Konsentrasi HCl (1.0 M), Suhu (25°C), Volume (20 mL)',
-          particleExplanation: 'Bentuk serbuk membuka miliaran bidang sentuh baru, memungkinkan ion H⁺ menabrak partikel pualam dari berbagai sisi.',
-        };
-      }
-      case 'suhu': {
-        const temp = simLevel === 1 ? '25°C (Suhu Ruang)' : simLevel === 2 ? '35°C (+10°C)' : '45°C (+20°C)';
-        const time = simLevel === 1 ? 60 : simLevel === 2 ? 28 : 12;
-        const rateRel = simLevel === 1 ? '1x (Dasar)' : simLevel === 2 ? '2.1x (Cepat)' : '5.0x (Sangat Cepat)';
-        return {
-          testedVar: `Suhu Sistem: ${temp}`,
-          timeSec: time,
-          rateRelative: rateRel,
-          controlVars: 'Konsentrasi reaktan (1.0 M), Massa & ukuran padatan (1 gram butiran), Volume larutan (20 mL)',
-          particleExplanation: 'Energi kinetik partikel naik; persentase partikel yang energi kinetiknya melampaui Ea meningkat pesat.',
-        };
-      }
-      case 'katalis': {
-        const cat = simLevel === 1 ? 'Tanpa Katalis' : simLevel === 2 ? 'Sedikit Katalis' : 'Katalis Optimal';
-        const time = simLevel === 1 ? 90 : simLevel === 2 ? 22 : 6;
-        const rateRel = simLevel === 1 ? '1x (Lambat)' : simLevel === 2 ? '4x (Cepat)' : '15x (Sangat Cepat)';
-        return {
-          testedVar: `Kondisi Katalis: ${cat}`,
-          timeSec: time,
-          rateRelative: rateRel,
-          controlVars: 'Konsentrasi H₂O₂ (3%), Suhu (25°C), Volume larutan (50 mL)',
-          particleExplanation: 'Katalis membuka jalur reaksi alternatif dengan energi aktivasi (Ea) yang jauh lebih rendah, mempercepat pembentukan produk.',
-        };
-      }
-    }
+  const activeTab =
+    CHAPTER_3_TABS.find((t) => t.id === activeSectionId) || CHAPTER_3_TABS[0];
+
+  const scrollToContentAnchor = () => {
+    const el = document.getElementById('subbab-content-anchor');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const simData = getSimulatedData();
+  const handleSwitchTab = (tabId: Chapter3TabId) => {
+    setActiveSectionId(tabId);
+    scrollToContentAnchor();
+  };
+
+  const handleSelectQuizAnswer = (qId: number, optionId: string) => {
+    if (quizSubmitted) return;
+    setQuizAnswers((prev) => ({ ...prev, [qId]: optionId }));
+  };
+
+  const handleResetQuiz = () => {
+    setShuffledQuiz(generateShuffledBab3Quiz());
+    setQuizAnswers({});
+    setQuizSubmitted(false);
+    setAttemptCount((prev) => prev + 1);
+    scrollToContentAnchor();
+  };
+
+  const quizCorrectCount = shuffledQuiz.reduce((acc, q) => {
+    return acc + (quizAnswers[q.id] === q.correctOptionId ? 1 : 0);
+  }, 0);
+  const quizScore = Math.round((quizCorrectCount / shuffledQuiz.length) * 100);
+  const weakTopics = Array.from(
+    new Set(
+      shuffledQuiz
+        .filter((q) => quizAnswers[q.id] !== q.correctOptionId)
+        .map((q) => q.subbabRef),
+    ),
+  );
+
+  const isFactorSection = activeSectionId !== 'sec-eval';
+  const currentFactorId = isFactorSection ? (activeSectionId as FactorSubbabId) : null;
+  const currentFactorData = currentFactorId ? SUBBAB_3_CONTENT[currentFactorId] : null;
+  const currentFactorIndex = currentFactorId ? FACTOR_ORDER.indexOf(currentFactorId) : -1;
 
   return (
-    <div className="module-page-container">
-      {/* Bilah Breadcrumb & Navigasi Kembali */}
+    <div className="module-page-container chapter3-scope animate-fade-in">
+      {/* 1. Bilah Breadcrumb & Navigasi Atas */}
       <div className="module-top-bar">
         <button
           type="button"
@@ -91,296 +127,484 @@ export const Chapter3: React.FC<Chapter3Props> = ({ onBackToHome, onPrevChapter,
           onClick={onBackToHome}
           aria-label="Kembali ke Beranda"
         >
-          ← Kembali ke Beranda & Peta Modul
+          ← Kembali ke Beranda &amp; Peta Modul
         </button>
         <span className="breadcrumb-current">
-          Beranda / <strong>Bab 3: Faktor-Faktor yang Memengaruhi Laju</strong>
+          Beranda / <strong>Bab 3: Faktor-Faktor yang Memengaruhi Laju Reaksi</strong>
         </span>
       </div>
 
       <section className="labsheet-container" aria-labelledby="chapter3-title">
-        {/* Header Lembar Kerja */}
+        {/* 2. Header Lembar Kerja Siswa */}
         <div className="labsheet-header">
           <div className="labsheet-meta">
-            <span className="labsheet-code">LKPD-XI-03 • LAB VIRTUAL INKUIRI</span>
-            <span className="labsheet-topic">KIMIA SMA KELAS XI</span>
+            <span className="labsheet-code">LKPD-XI-03 • MODUL EKSPERIMEN &amp; TEORI TUMBUKAN</span>
+            <span className="labsheet-topic">KIMIA SMA / MA KELAS XI</span>
           </div>
           <h1 id="chapter3-title" className="labsheet-title">
-            Bab 3: Faktor-Faktor Laju Reaksi
+            Bab 3: Faktor-Faktor yang Memengaruhi Laju Reaksi
           </h1>
           <p className="labsheet-lead">
-            Menyelidiki secara terisolasi bagaimana konsentrasi, luas permukaan sentuh, suhu, dan katalis
-            memengaruhi laju reaksi dengan prinsip kontrol variabel ilmiah (bebas, terikat, dan kontrol).
+            Menganalisis pengaruh konsentrasi, luas permukaan, suhu, katalis, dan tekanan terhadap laju reaksi
+            berdasarkan mekanisme teori tumbukan, fenomena nyata, eksperimen laboratorium, serta simulasi
+            kontrol satu variabel.
           </p>
 
           <div className="labsheet-info-strip">
             <div className="strip-item">
-              <span className="strip-label">Faktor Diuji:</span>
-              <span className="strip-value">Konsentrasi, Luas Permukaan, Suhu, Katalis</span>
+              <span className="strip-label">Fokus Materi:</span>
+              <span className="strip-value">Konsentrasi, Luas Permukaan, Suhu, Katalis, &amp; Tekanan</span>
             </div>
             <div className="strip-item">
-              <span className="strip-label">Metode:</span>
-              <span className="strip-value">Eksperimen Terkontrol Satu Variabel</span>
+              <span className="strip-label">Tingkat Representasi:</span>
+              <span className="strip-value">Makroskopis, Submikroskopis, &amp; Simbolik</span>
             </div>
             <div className="strip-item">
-              <span className="strip-label">Akses:</span>
-              <span className="strip-value value-ready">✓ Terbuka Penuh (Open Access)</span>
+              <span className="strip-label">Cakupan Bab:</span>
+              <span className="strip-value value-ready">✓ 5 Subbab + Evaluasi Formatif Bab 3</span>
             </div>
           </div>
         </div>
 
-        {/* LAB VIRTUAL: Simulator Pengendalian Variabel */}
-        <div className="labsheet-section">
-          <div className="lab-virtual-box">
-            <div className="virtual-header">
-              <div>
-                <span className="virtual-badge">LAB VIRTUAL INTERAKTIF</span>
-                <h2 className="virtual-title">Simulasi Investigasi Faktor Laju Reaksi</h2>
+        {/* 3. Tab Navigasi 6 Tahapan Belajar (5 Subbab + Evaluasi Formatif Bab 3) */}
+        <div className="chapter-subnav-wrapper">
+          <div className="chapter-subnav-header">
+            <span className="subnav-label">PILIH TAHAPAN BELAJAR BAB 3:</span>
+            <span className="subnav-indicator">
+              Tahapan Aktif: {activeTab.code} — {activeTab.title}
+            </span>
+          </div>
+
+          <div
+            className="chapter-subnav-grid"
+            role="tablist"
+            aria-label="Daftar Tahapan Belajar Bab 3"
+          >
+            {CHAPTER_3_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeSectionId === tab.id}
+                className={`chapter-subnav-card ${tab.isEval ? 'eval-card' : ''} ${
+                  activeSectionId === tab.id ? 'active' : ''
+                }`}
+                onClick={() => handleSwitchTab(tab.id)}
+              >
+                <div className="subnav-card-top">
+                  <span className="subnav-badge">{tab.code}</span>
+                  <span className="subnav-category">{tab.category}</span>
+                </div>
+                <h3 className="subnav-card-title">{tab.title}</h3>
+                <p className="subnav-card-sub">{tab.subtitle}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div id="subbab-content-anchor" style={{ scrollMarginTop: '80px' }} />
+
+        {/* =========================================================================
+            KONTEN SUBBAB 3.1 s.d. 3.5
+            ========================================================================= */}
+        {currentFactorData && currentFactorId && (
+          <div key={currentFactorId} className="subbab-section-container animate-fade-in">
+            {/* A. Pertanyaan Pemantik */}
+            <div className="spark-question-card">
+              <div className="spark-header">
+                <span className="spark-badge">PERTANYAAN PEMANTIK • {currentFactorData.code.toUpperCase()}</span>
+                <span className="spark-tag">{currentFactorData.spark.tag}</span>
               </div>
-              <span className="simulation-model-tag">⚠️ Data Model Simulasi Pendidikan</span>
+              <h2 className="spark-title">{currentFactorData.spark.title}</h2>
+              <p className="spark-desc">{currentFactorData.spark.description}</p>
             </div>
 
-            {/* Pemilih Faktor (Variabel Bebas) */}
-            <div className="factor-selector-group">
-              <span className="selector-label">1. Pilih Faktor yang Ingin Diuji (Variabel Bebas):</span>
-              <div className="factor-buttons">
-                <button
-                  type="button"
-                  className={`factor-btn ${selectedFactor === 'konsentrasi' ? 'active' : ''}`}
-                  onClick={() => { setSelectedFactor('konsentrasi'); setSimLevel(2); }}
-                >
-                  🧪 Konsentrasi Larutan
-                </button>
-                <button
-                  type="button"
-                  className={`factor-btn ${selectedFactor === 'luas_permukaan' ? 'active' : ''}`}
-                  onClick={() => { setSelectedFactor('luas_permukaan'); setSimLevel(2); }}
-                >
-                  🧱 Luas Permukaan Sentuh
-                </button>
-                <button
-                  type="button"
-                  className={`factor-btn ${selectedFactor === 'suhu' ? 'active' : ''}`}
-                  onClick={() => { setSelectedFactor('suhu'); setSimLevel(2); }}
-                >
-                  🌡️ Suhu Sistem (°C)
-                </button>
-                <button
-                  type="button"
-                  className={`factor-btn ${selectedFactor === 'katalis' ? 'active' : ''}`}
-                  onClick={() => { setSelectedFactor('katalis'); setSimLevel(2); }}
-                >
-                  ⚡ Kehadiran Katalis
-                </button>
-              </div>
-            </div>
-
-            {/* Pengatur Level Variabel Bebas */}
-            <div className="level-slider-panel">
-              <div className="slider-header">
-                <span>2. Ubah Kondisi Variabel Bebas:</span>
-                <span className="current-level-text"><strong>{simData.testedVar}</strong></span>
-              </div>
-              <div className="level-buttons-row">
-                <button
-                  type="button"
-                  className={`lvl-btn ${simLevel === 1 ? 'selected' : ''}`}
-                  onClick={() => setSimLevel(1)}
-                >
-                  Level 1 (Rendah / Bongkahan / Tanpa)
-                </button>
-                <button
-                  type="button"
-                  className={`lvl-btn ${simLevel === 2 ? 'selected' : ''}`}
-                  onClick={() => setSimLevel(2)}
-                >
-                  Level 2 (Sedang / Butiran / Sedikit)
-                </button>
-                <button
-                  type="button"
-                  className={`lvl-btn ${simLevel === 3 ? 'selected' : ''}`}
-                  onClick={() => setSimLevel(3)}
-                >
-                  Level 3 (Tinggi / Serbuk / Optimal)
-                </button>
-              </div>
-            </div>
-
-            {/* Panel Hasil Percobaan Terkontrol */}
-            <div className="sim-results-grid">
-              <div className="result-metric-card">
-                <div className="metric-label">Waktu Reaksi Terukur (Variabel Terikat)</div>
-                <div className="metric-value time-value">{simData.timeSec} detik</div>
-                <div className="metric-sub">Semakin kecil waktu (t), semakin CEPAT laju reaksi (v ∝ 1/t)</div>
+            {/* B. Pengertian & Mekanisme Pengaruh (Teori Tumbukan) */}
+            <div className="concept-explanation-card">
+              <div className="concept-card-top">
+                <span className="concept-tag">KONSEP &amp; MEKANISME TEORI TUMBUKAN</span>
+                <h3 className="concept-title">{currentFactorData.title}</h3>
               </div>
 
-              <div className="result-metric-card">
-                <div className="metric-label">Perbandingan Kelajuan Relatif</div>
-                <div className="metric-value rate-value">{simData.rateRelative}</div>
-                <div className="metric-sub">Dihitung relatif terhadap kondisi awal level 1</div>
+              <div className="bab3-theory-grid">
+                <div className="bab3-theory-block">
+                  <h4>1. {currentFactorData.definition.heading}</h4>
+                  <p>{currentFactorData.definition.text}</p>
+                  <div className="bab3-scope-pill">
+                    <strong>Lingkup Fase Zat:</strong> {currentFactorData.definition.scopeNote}
+                  </div>
+                </div>
+
+                <div className="bab3-theory-block">
+                  <h4>2. {currentFactorData.mechanism.heading}</h4>
+                  <div className="ratio-formula-box" style={{ fontSize: '0.84rem' }}>
+                    {currentFactorData.mechanism.summaryRule}
+                  </div>
+                  <ul className="bab3-mech-list">
+                    {currentFactorData.mechanism.points.map((pt, idx) => (
+                      <li key={idx}>{pt}</li>
+                    ))}
+                  </ul>
+                </div>
               </div>
 
-              <div className="result-metric-card full-width">
-                <div className="metric-label">Variabel Kontrol (Dijaga Tetap Tidak Berubah)</div>
-                <div className="metric-desc"><code>{simData.controlVars}</code></div>
-                <div className="metric-sub">
-                  <em>Syarat ilmiah:</em> Hanya satu variabel yang diubah pada satu waktu agar kesimpulan valid.
+              <div className="scientific-note-box" style={{ marginTop: '1rem' }}>
+                <div className="note-icon" aria-hidden="true">💡</div>
+                <div>
+                  <strong>Ketelitian Konsep Ilmiah:</strong>
+                  <p>{currentFactorData.mechanism.cautionNote}</p>
                 </div>
               </div>
             </div>
 
-            {/* Penjelasan Submikroskopis dari Hasil Simulasi */}
-            <div className="sim-particle-insight">
-              <span className="insight-icon" aria-hidden="true">🔬</span>
-              <div>
-                <strong>Penjelasan Submikroskopis (Tingkat Partikel):</strong>
-                <p>{simData.particleExplanation}</p>
+            {/* C. Contoh Fenomena Sehari-hari & Contoh Eksperimen Lab */}
+            <div className="bab3-examples-grid">
+              <div className="bab3-example-card phenomenon">
+                <div className="bab3-example-top">
+                  <span className="bab3-example-badge">3. CONTOH FENOMENA SEHARI-HARI</span>
+                  <span className="bab3-example-icon" aria-hidden="true">
+                    {currentFactorData.phenomenon.icon}
+                  </span>
+                </div>
+                <h4 className="bab3-example-title">{currentFactorData.phenomenon.title}</h4>
+                <div className="method-rxn" style={{ fontSize: '0.8rem' }}>
+                  {currentFactorData.phenomenon.reactionEquation}
+                </div>
+                <p className="bab3-example-desc">{currentFactorData.phenomenon.description}</p>
+                <div className="bab3-example-insight">
+                  <strong>Analisis Partikel:</strong> {currentFactorData.phenomenon.collisionInsight}
+                </div>
               </div>
-            </div>
-          </div>
-        </div>
 
-        {/* Kartu Sub-Bagian Belajar Bab 3 */}
-        <div className="labsheet-section">
-          <div className="section-title-wrap">
-            <h2 className="section-title">Kartu Teori 4 Faktor Laju Reaksi</h2>
-            <p className="section-subtitle">
-              Pelajari landasan ilmiah masing-masing faktor secara mendalam:
-            </p>
-          </div>
-
-          <div className="section-tabs" role="tablist" aria-label="Daftar Bagian Belajar Bab 3">
-            {MODULE_3_SECTIONS.map((section) => (
-              <button
-                key={section.id}
-                role="tab"
-                aria-selected={activeSectionId === section.id}
-                className={`section-tab-btn ${activeSectionId === section.id ? 'active' : ''}`}
-                onClick={() => setActiveSectionId(section.id)}
-              >
-                <span className="tab-code">{section.code}</span>
-                <span className="tab-title">{section.title}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="section-content-card">
-            <div className="content-card-header">
-              <div>
-                <span className="content-category-tag">{activeSection.category}</span>
-                <h3 className="content-title">{activeSection.title}</h3>
-                <p className="content-subtitle">{activeSection.subtitle}</p>
-              </div>
-              <span className="content-code-pill">{activeSection.code}</span>
-            </div>
-
-            <p className="content-summary">{activeSection.summary}</p>
-
-            <div className="content-points-box">
-              <div className="points-header">Poin Penting Penyelidikan:</div>
-              <ul className="points-list">
-                {activeSection.keyPoints.map((point, idx) => (
-                  <li key={idx} className="point-item">
-                    <span className="point-bullet" aria-hidden="true">•</span>
-                    <span>{point}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="scientific-note-box">
-              <div className="note-icon" aria-hidden="true">💡</div>
-              <div>
-                <strong>Catatan Konseptual Guru & Kimiawan:</strong>
-                <p>{activeSection.scientificNote}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Cek Pemahaman Interaktif */}
-        <div className="labsheet-section">
-          <div className="self-check-card">
-            <div className="check-badge">UJI PEMAHAMAN MANDIRI • VARIABEL PENELITIAN</div>
-            <h2 className="check-title">Pertanyaan Pemantik: Mengapa Harus Mengendalikan Variabel Kontrol?</h2>
-            <p className="check-question">
-              Jika seorang siswa menguji pengaruh suhu dengan menaikkan suhu dari 25°C ke 50°C, namun secara bersamaan ia juga menambah konsentrasi asam dari 1 M ke 3 M, apakah kesimpulan pengaruh suhu dapat ditarik secara ilmiah?
-            </p>
-
-            <div className="check-options-grid">
-              <button
-                type="button"
-                className={`option-btn ${selectedCheck === 'A' ? 'selected' : ''}`}
-                onClick={() => { setSelectedCheck('A'); setShowExplanation(true); }}
-              >
-                <strong>Opsi A:</strong> Ya, karena reaksi pasti berlangsung lebih cepat dengan kombinasi kedua faktor tersebut.
-              </button>
-
-              <button
-                type="button"
-                className={`option-btn ${selectedCheck === 'B' ? 'selected' : ''}`}
-                onClick={() => { setSelectedCheck('B'); setShowExplanation(true); }}
-              >
-                <strong>Opsi B:</strong> Tidak, karena terjadi percampuran variabel bebas; kita tidak dapat mengetahui percepatan reaksi disebabkan oleh suhu atau oleh konsentrasi.
-              </button>
-
-              <button
-                type="button"
-                className={`option-btn ${selectedCheck === 'C' ? 'selected' : ''}`}
-                onClick={() => { setSelectedCheck('C'); setShowExplanation(true); }}
-              >
-                <strong>Opsi C:</strong> Ya, asalkan diulangi sebanyak tiga kali dengan tabung reaksi yang sama.
-              </button>
-            </div>
-
-            {showExplanation && (
-              <div className="check-feedback-box">
-                {selectedCheck === 'B' ? (
-                  <div className="feedback-content feedback-correct">
-                    <div className="feedback-heading">✅ Benar Sekali! (Prinsip Inkuiri Ilmiah)</div>
-                    <p>
-                      Dalam metode ilmiah, untuk menguji pengaruh <strong>suhu</strong>, maka variabel lain seperti <strong>konsentrasi, massa padatan, dan volume larutan</strong> harus dijaga konstan sebagai <strong>variabel kontrol</strong>.
-                    </p>
+              <div className="bab3-example-card experiment">
+                <div className="bab3-example-top">
+                  <span className="bab3-example-badge exp">4. CONTOH EKSPERIMEN LABORATORIUM</span>
+                  <span className="bab3-example-icon" aria-hidden="true">🔬</span>
+                </div>
+                <h4 className="bab3-example-title">{currentFactorData.experiment.title}</h4>
+                <div className="method-rxn" style={{ fontSize: '0.8rem' }}>
+                  {currentFactorData.experiment.reactionEquation}
+                </div>
+                <div className="bab3-vars-list">
+                  <div>
+                    <strong>Variabel Bebas:</strong> {currentFactorData.experiment.independentVar}
                   </div>
-                ) : (
-                  <div className="feedback-content feedback-review">
-                    <div className="feedback-heading">ℹ️ Tinjau Kembali Prinsip Isolasi Variabel</div>
-                    <p>
-                      Jika dua variabel diubah sekaligus (suhu dan konsentrasi), hasil eksperimen tidak valid karena kita tidak tahu faktor mana yang sebenarnya memicu percepatan laju reaksi.
-                    </p>
+                  <div>
+                    <strong>Variabel Terikat:</strong> {currentFactorData.experiment.dependentVar}
+                  </div>
+                  <div>
+                    <strong>Variabel Kontrol (Tetap):</strong>
+                    <ul>
+                      {currentFactorData.experiment.controlVars.map((cv, i) => (
+                        <li key={i}>{cv}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+                <p className="bab3-example-desc" style={{ marginTop: '0.5rem' }}>
+                  <strong>Hasil Pengamatan:</strong> {currentFactorData.experiment.observationSummary}
+                </p>
+                {currentFactorData.experiment.safetyNote && (
+                  <div className="bab3-safety-note">
+                    ⚠️ <strong>Keselamatan Lab:</strong> {currentFactorData.experiment.safetyNote}
                   </div>
                 )}
-                <button
-                  type="button"
-                  className="btn-retry"
-                  onClick={() => { setSelectedCheck(null); setShowExplanation(false); }}
-                >
-                  Coba Pertanyaan Ulang
-                </button>
+              </div>
+            </div>
+
+            {/* D. Simulasi Interaktif Khusus Subbab Ini */}
+            {renderSimulationByFactor(currentFactorId)}
+
+            {/* E. RANGKUMAN KESELURUHAN BAB 3 — HANYA DI AKHIR SUBBAB 3.5 */}
+            {currentFactorId === 'sec-3-5' && (
+              <div className="labsheet-section" style={{ marginTop: '1.5rem' }}>
+                <div className="section-title-wrap">
+                  <span
+                    className="content-category-tag"
+                    style={{ background: '#e0f2fe', color: '#0369a1' }}
+                  >
+                    SINTESIS KESELURUHAN MATERI BAB 3
+                  </span>
+                  <h2 className="section-title">
+                    Rangkuman Inti Bab 3: Lima Faktor Pengubah Laju Reaksi
+                  </h2>
+                  <p className="section-subtitle">
+                    Ringkasan menyeluruh keterkaitan 5 faktor laju reaksi (Subbab 3.1–3.5) dengan
+                    teori tumbukan, energi aktivasi (Ea), dan perubahan entalpi (ΔH) sebelum menuju
+                    Evaluasi Formatif Bab 3:
+                  </p>
+                </div>
+
+                <div className="summary-cards-grid">
+                  {BAB_3_SUMMARY_PILLARS.map((pillar) => (
+                    <div key={pillar.id} className="summary-card-pill">
+                      <div className="pill-icon" aria-hidden="true">
+                        {pillar.icon}
+                      </div>
+                      <div className="pill-body">
+                        <strong>{pillar.factor}</strong>
+                        <span className="bab3-sum-meta">
+                          Lingkup: {pillar.phaseScope} • <code>{pillar.eaAndDeltaH}</code>
+                        </span>
+                        <p>{pillar.collisionMechanism}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
-          </div>
-        </div>
 
-        {/* Navigasi Bawah */}
-        <div className="module-bottom-nav">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={onPrevChapter}
-          >
-            ← Kembali ke Bab 2: Teori Tumbukan
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={onNextChapter}
-          >
-            Lanjut ke Bab 4: Data & Orde Reaksi →
-          </button>
-        </div>
+            {/* F. Navigasi Bawah Subbab */}
+            <div className="module-bottom-nav" style={{ marginTop: '1.5rem' }}>
+              {currentFactorIndex === 0 ? (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={onPrevChapter}
+                >
+                  ← Kembali ke Bab 2: Teori Tumbukan
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => handleSwitchTab(FACTOR_ORDER[currentFactorIndex - 1])}
+                >
+                  ← Kembali ke {SUBBAB_3_CONTENT[FACTOR_ORDER[currentFactorIndex - 1]].code}
+                </button>
+              )}
+
+              {currentFactorIndex < FACTOR_ORDER.length - 1 ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => handleSwitchTab(FACTOR_ORDER[currentFactorIndex + 1])}
+                >
+                  Lanjut ke {SUBBAB_3_CONTENT[FACTOR_ORDER[currentFactorIndex + 1]].code}:{' '}
+                  {CHAPTER_3_TABS[currentFactorIndex + 1].title} →
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ background: '#16a34a', borderColor: '#16a34a' }}
+                  onClick={() => handleSwitchTab('sec-eval')}
+                >
+                  Lanjut ke Evaluasi Formatif Bab 3 📝 →
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================================
+            HALAMAN TERPISAH: EVALUASI FORMATIF BAB 3 (10 SOAL FENOMENA BARU)
+            ========================================================================= */}
+        {activeSectionId === 'sec-eval' && (
+          <div className="subbab-section-container animate-fade-in">
+            <div
+              className="spark-question-card"
+              style={{
+                borderColor: '#86efac',
+                background: 'linear-gradient(135deg, #ffffff 0%, #f0fdf4 100%)',
+              }}
+            >
+              <div className="spark-header">
+                <span className="spark-badge" style={{ backgroundColor: '#15803d', color: '#ffffff' }}>
+                  EVALUASI FORMATIF BAB 3
+                </span>
+                <span
+                  className="spark-tag"
+                  style={{ color: '#166534', background: '#dcfce7', padding: '0.2rem 0.6rem', borderRadius: '6px' }}
+                >
+                  🎯 Standar KKTP: 75 Poin • Percobaan ke-{attemptCount}
+                </span>
+                <span
+                  className="spark-tag"
+                  style={{ color: '#1e40af', background: '#dbeafe', padding: '0.2rem 0.6rem', borderRadius: '6px' }}
+                >
+                  🔀 Urutan Soal &amp; Opsi Diacak Otomatis
+                </span>
+              </div>
+              <h2 className="spark-title" style={{ color: '#14532d' }}>
+                Evaluasi Formatif Bab 3: Faktor-Faktor yang Memengaruhi Laju Reaksi
+              </h2>
+              <p className="spark-desc" style={{ color: '#166534' }}>
+                Evaluasi mandiri ini menyajikan <strong>{shuffledQuiz.length} soal berbasis fenomena baru</strong>{' '}
+                untuk mengukur pemahaman (C2), penerapan (C3), dan kemampuan analisis (C4) pada kelima faktor laju reaksi.
+                Urutan soal dan posisi opsi jawaban (A–D) diacak secara otomatis setiap kali evaluasi diulang.
+              </p>
+            </div>
+
+            <div className="quiz-box-container">
+              <div className="quiz-box-header">
+                <div>
+                  <span className="virtual-badge">ASESMEN FORMATIF MANDIRI</span>
+                  <h3 className="quiz-box-title">
+                    Daftar Soal Pilihan Ganda ({shuffledQuiz.length} Butir Soal)
+                  </h3>
+                </div>
+                <span className="privacy-badge">
+                  Terjawab: {Object.keys(quizAnswers).length} / {shuffledQuiz.length}
+                </span>
+              </div>
+
+              <div className="questions-list">
+                {shuffledQuiz.map((q, idx) => {
+                  const chosenOptionId = quizAnswers[q.id];
+                  const isCorrect = chosenOptionId === q.correctOptionId;
+
+                  return (
+                    <div key={`${attemptCount}-${q.id}`} className="quiz-item-card">
+                      <div className="quiz-item-top">
+                        <span className="question-number">
+                          Soal {idx + 1} dari {shuffledQuiz.length}
+                        </span>
+                        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                          <span className="topic-badge">{q.subbabRef}</span>
+                          <span
+                            className={`topic-badge ${
+                              q.cognitiveLevel.includes('C2')
+                                ? 'diff-easy'
+                                : q.cognitiveLevel.includes('C3')
+                                  ? 'diff-medium'
+                                  : 'diff-hard'
+                            }`}
+                          >
+                            {q.cognitiveLevel}
+                          </span>
+                        </div>
+                      </div>
+
+                      <p className="question-text" style={{ whiteSpace: 'pre-line' }}>
+                        {q.question}
+                      </p>
+
+                      <div className="options-stack">
+                        {q.shuffledOptions.map((opt) => {
+                          const isSelected = chosenOptionId === opt.id;
+                          let optionClass = 'quiz-opt-btn';
+                          if (isSelected) optionClass += ' selected';
+                          if (quizSubmitted) {
+                            if (opt.id === q.correctOptionId) optionClass += ' correct';
+                            else if (isSelected && opt.id !== q.correctOptionId)
+                              optionClass += ' incorrect';
+                          }
+
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              className={optionClass}
+                              onClick={() => handleSelectQuizAnswer(q.id, opt.id)}
+                              disabled={quizSubmitted}
+                            >
+                              <span className="opt-key">{opt.key}.</span>
+                              <span className="opt-text">{opt.text}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {quizSubmitted && (
+                        <div className="answer-explanation-card">
+                          <div className="explanation-header">
+                            {isCorrect ? (
+                              <span className="exp-badge exp-pass">
+                                ✅ Jawaban Tepat (+10 Poin)
+                              </span>
+                            ) : (
+                              <span className="exp-badge exp-review">
+                                ℹ️ Jawaban Keliru (Kunci Jawaban: {q.correctDisplayKey})
+                              </span>
+                            )}
+                          </div>
+                          <p className="exp-text" style={{ whiteSpace: 'pre-line' }}>
+                            <strong>Pembahasan Ilmiah:</strong> {q.explanation}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="quiz-actions-bar">
+                {!quizSubmitted ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => {
+                      setQuizSubmitted(true);
+                      setTimeout(() => {
+                        const el = document.getElementById('eval-score-banner-bab3');
+                        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                      }, 50);
+                    }}
+                    disabled={Object.keys(quizAnswers).length < shuffledQuiz.length}
+                  >
+                    {Object.keys(quizAnswers).length < shuffledQuiz.length
+                      ? `Selesaikan Seluruh Soal (${Object.keys(quizAnswers).length}/${shuffledQuiz.length} Terjawab)`
+                      : 'Periksa Jawaban & Tampilkan Skor'}
+                  </button>
+                ) : (
+                  <div id="eval-score-banner-bab3" className="quiz-results-banner">
+                    <div className="score-summary">
+                      <span className="score-number">
+                        {quizCorrectCount} / {shuffledQuiz.length}
+                      </span>
+                      <div className="score-text">
+                        <strong>
+                          Skor Evaluasi Formatif Bab 3: {quizScore} / 100{' '}
+                          {quizScore >= 75 ? '🎉 (TUNTAS)' : '📚 (PERLU PENGUATAN)'}
+                        </strong>
+                        <p>
+                          {quizScore === 100
+                            ? 'Sempurna! Anda menguasai seluruh konsep, penerapan, dan analisis kontrol variabel pada 5 faktor laju reaksi.'
+                            : quizScore >= 75
+                              ? `Bagus sekali! Anda telah mencapai ketuntasan KKTP.${
+                                  weakTopics.length > 0
+                                    ? ` Cermati kembali pembahasan pada: ${weakTopics.join(', ')}.`
+                                    : ''
+                                }`
+                              : `Anda perlu meninjau kembali pembahasan pada: ${weakTopics.join(
+                                  ', ',
+                                )}. Baca pembahasan ilmiah setiap soal lalu ulangi evaluasi dengan urutan soal teracak baru.`}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={handleResetQuiz}
+                    >
+                      🔄 Ulangi Evaluasi (Acak Ulang Soal &amp; Opsi)
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Navigasi Bawah Evaluasi Formatif Bab 3 */}
+            <div className="module-bottom-nav" style={{ marginTop: '2rem' }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => handleSwitchTab('sec-3-5')}
+              >
+                ← Kembali ke Subbab 3.5 &amp; Rangkuman Bab 3
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={onNextChapter}
+              >
+                Lanjut ke Bab 4: Analisis Data &amp; Hukum Laju →
+              </button>
+            </div>
+          </div>
+        )}
       </section>
     </div>
   );
 };
-

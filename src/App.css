@@ -8307,3 +8307,325 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* =========================================================================
+   GAYA KHUSUS BAB 3: FAKTOR-FAKTOR LAJU REAKSI (5 SUBBAB + EVALUASI)
+   ========================================================================= */
+.chapter3-scope .chapter-subnav-grid {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.chapter3-scope .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.65rem 1.2rem;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-decoration: none;
+  line-height: 1.25;
+}
+
+.chapter3-scope .btn-primary {
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  color: #ffffff;
+  border: 1px solid #1d4ed8;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+}
+
+.chapter3-scope .btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
+}
+
+.chapter3-scope .btn-primary:disabled {
+  background: #cbd5e1;
+  color: #475569;
+  border-color: #cbd5e1;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.chapter3-scope .btn-secondary {
+  background: #ffffff;
+  color: #1e293b;
+  border: 1.5px solid #cbd5e1;
+}
+
+.chapter3-scope .btn-secondary:hover:not(:disabled) {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+}
+
+.bab3-theory-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 1.5rem;
+  margin-top: 1rem;
+}
+
+.bab3-theory-block h4 {
+  font-size: 1rem;
+  font-weight: 800;
+  color: #173b78;
+  margin: 0 0 0.5rem;
+}
+
+.bab3-theory-block p {
+  font-size: 0.92rem;
+  color: #334155;
+  line-height: 1.6;
+  margin: 0 0 0.75rem;
+}
+
+.bab3-scope-pill {
+  font-size: 0.84rem;
+  color: #1e40af;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  padding: 0.65rem 0.85rem;
+  line-height: 1.5;
+}
+
+.bab3-mech-list {
+  margin: 0.65rem 0 0;
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  font-size: 0.89rem;
+  color: #334155;
+  line-height: 1.55;
+}
+
+.bab3-examples-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1.25rem;
+}
+
+.bab3-example-card {
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 1.35rem;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.bab3-example-card.phenomenon {
+  border-top: 4px solid #0284c7;
+}
+
+.bab3-example-card.experiment {
+  border-top: 4px solid #ea580c;
+}
+
+.bab3-example-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.bab3-example-badge {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #0369a1;
+  background: #e0f2fe;
+  padding: 0.2rem 0.55rem;
+  border-radius: 4px;
+}
+
+.bab3-example-badge.exp {
+  color: #c2410c;
+  background: #ffedd5;
+}
+
+.bab3-example-icon {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.bab3-example-title {
+  font-size: 1.04rem;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 0.15rem 0;
+}
+
+.bab3-example-desc {
+  font-size: 0.88rem;
+  color: #475569;
+  line-height: 1.55;
+  margin: 0;
+}
+
+.bab3-example-insight {
+  margin-top: auto;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 0.65rem 0.85rem;
+  font-size: 0.84rem;
+  color: #1e293b;
+  line-height: 1.5;
+}
+
+.bab3-vars-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  color: #334155;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 0.75rem 0.9rem;
+}
+
+.bab3-vars-list ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.15rem;
+}
+
+.bab3-safety-note {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  font-size: 0.82rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  line-height: 1.45;
+}
+
+/* Simulasi Kontrol Variabel Bab 3 */
+.bab3-control-strip {
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.bab3-control-badge {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #0369a1;
+  letter-spacing: 0.05em;
+}
+
+.bab3-control-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.bab3-control-pill {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #0f172a;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  padding: 0.25rem 0.75rem;
+}
+
+.bab3-sim-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 1rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 0.9rem 1.1rem;
+  margin-bottom: 1.25rem;
+}
+
+.bab3-var-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.bab3-picker-label {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #1e293b;
+}
+
+.bab3-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.bab3-choice-btn {
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 0.5rem 0.9rem;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #334155;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.bab3-choice-btn:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+}
+
+.bab3-choice-btn.active {
+  background: #2563eb;
+  border-color: #1d4ed8;
+  color: #ffffff;
+  box-shadow: 0 3px 8px rgba(37, 99, 235, 0.22);
+}
+
+.bab3-canvas {
+  width: 100%;
+  height: auto;
+  max-height: 215px;
+  border-radius: 8px;
+  display: block;
+}
+
+.bab3-sum-meta {
+  display: block;
+  font-size: 0.78rem;
+  color: #64748b;
+  margin-bottom: 0.35rem;
+}
+
+@media (max-width: 1024px) {
+  .chapter3-scope .chapter-subnav-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .bab3-theory-grid,
+  .bab3-examples-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .chapter3-scope .chapter-subnav-grid {
+    grid-template-columns: 1fr;
+  }
+}
