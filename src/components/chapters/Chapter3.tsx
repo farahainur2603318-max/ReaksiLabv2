@@ -430,9 +430,9 @@ export const Chapter3: React.FC<Chapter3Props> = ({
                 Evaluasi Formatif Bab 3: Faktor-Faktor yang Memengaruhi Laju Reaksi
               </h2>
               <p className="spark-desc" style={{ color: '#166534' }}>
-                Evaluasi mandiri ini menyajikan <strong>{shuffledQuiz.length} soal berbasis fenomena baru</strong>{' '}
-                untuk mengukur pemahaman (C2), penerapan (C3), dan kemampuan analisis (C4) pada kelima faktor laju reaksi.
-                Urutan soal dan posisi opsi jawaban (A–D) diacak secara otomatis setiap kali evaluasi diulang.
+                Evaluasi ini mencakup seluruh capaian tujuan pembelajaran Bab 3 (Subbab 3.1–3.5) dengan{' '}
+                <strong>{shuffledQuiz.length} butir soal pilihan ganda</strong>. Pilihlah salah satu jawaban
+                yang paling tepat pada setiap butir soal!
               </p>
             </div>
 
@@ -460,20 +460,7 @@ export const Chapter3: React.FC<Chapter3Props> = ({
                         <span className="question-number">
                           Soal {idx + 1} dari {shuffledQuiz.length}
                         </span>
-                        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                          <span className="topic-badge">{q.subbabRef}</span>
-                          <span
-                            className={`topic-badge ${
-                              q.cognitiveLevel.includes('C2')
-                                ? 'diff-easy'
-                                : q.cognitiveLevel.includes('C3')
-                                  ? 'diff-medium'
-                                  : 'diff-hard'
-                            }`}
-                          >
-                            {q.cognitiveLevel}
-                          </span>
-                        </div>
+                        <span className="topic-badge">{q.subbabRef}</span>
                       </div>
 
                       <p className="question-text" style={{ whiteSpace: 'pre-line' }}>

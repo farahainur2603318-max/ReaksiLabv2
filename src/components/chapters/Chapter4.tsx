@@ -711,9 +711,9 @@ export const Chapter4: React.FC<Chapter4Props> = ({
                 Evaluasi Formatif Bab 4: Analisis Data, Grafik, &amp; Hukum Laju
               </h2>
               <p className="spark-desc" style={{ color: '#166534' }}>
-                Evaluasi mandiri ini menyajikan <strong>{shuffledQuiz.length} soal dengan reaksi dan data baru</strong>{' '}
-                untuk mengukur pemahaman konsep (C2), penerapan rumus (C3), serta analisis grafik dan data eksperimen (C4)
-                dari Subbab 4.1 hingga 4.4. Urutan soal dan posisi opsi jawaban (A–D) diacak otomatis setiap pengulangan.
+                Evaluasi ini mencakup seluruh capaian tujuan pembelajaran Bab 4 (Subbab 4.1–4.4) dengan{' '}
+                <strong>{shuffledQuiz.length} butir soal pilihan ganda</strong>. Pilihlah salah satu jawaban
+                yang paling tepat pada setiap butir soal!
               </p>
             </div>
 
@@ -741,20 +741,7 @@ export const Chapter4: React.FC<Chapter4Props> = ({
                         <span className="question-number">
                           Soal {idx + 1} dari {shuffledQuiz.length}
                         </span>
-                        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                          <span className="topic-badge">{q.subbabRef}</span>
-                          <span
-                            className={`topic-badge ${
-                              q.cognitiveLevel.includes('C2')
-                                ? 'diff-easy'
-                                : q.cognitiveLevel.includes('C3')
-                                  ? 'diff-medium'
-                                  : 'diff-hard'
-                            }`}
-                          >
-                            {q.cognitiveLevel}
-                          </span>
-                        </div>
+                        <span className="topic-badge">{q.subbabRef}</span>
                       </div>
 
                       <p className="question-text" style={{ whiteSpace: 'pre-line' }}>
