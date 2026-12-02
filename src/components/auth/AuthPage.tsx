@@ -36,7 +36,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
   const [teacherPassword, setTeacherPassword] = useState('');
   const [showTeacherPassword, setShowTeacherPassword] = useState(false);
   const [fullName, setFullName] = useState('');
-  const [kelas, setKelas] = useState<string>('XI MIPA 1');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
@@ -200,7 +199,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
     setFeedbackMessage(null);
 
     try {
-      const newUser = await registerWithEmail(cleanEmail, password, cleanName, kelas);
+      const newUser = await registerWithEmail(cleanEmail, password, cleanName);
       setTeacherPassword('');
       setIsLoading(false);
       onLoginSuccess(newUser);
@@ -641,27 +640,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                       className="auth-input"
                       required
                     />
-                  </div>
-                </div>
-
-                <div className="form-group">
-                  <label htmlFor="reg-kelas" className="field-label">
-                    Kelas / Rombongan Belajar
-                  </label>
-                  <div className="input-wrap">
-                    <span className="input-icon" aria-hidden="true">🏫</span>
-                    <select
-                      id="reg-kelas"
-                      value={kelas}
-                      onChange={(e) => setKelas(e.target.value)}
-                      className="auth-input"
-                    >
-                      <option value="XI MIPA 1">XI MIPA 1</option>
-                      <option value="XI MIPA 2">XI MIPA 2</option>
-                      <option value="XI MIPA 3">XI MIPA 3</option>
-                      <option value="XI MIPA 4">XI MIPA 4</option>
-                      <option value="XI MIPA 5">XI MIPA 5</option>
-                    </select>
                   </div>
                 </div>
 

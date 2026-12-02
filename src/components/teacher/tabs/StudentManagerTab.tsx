@@ -251,7 +251,7 @@ export const StudentManagerTab: React.FC<StudentManagerTabProps> = ({
                         </div>
                       </td>
                       <td>
-                        <span className="class-pill">{student.kelas}</span>
+                        <span className="class-pill">{student.kelas || 'Belum diisi'}</span>
                       </td>
                       <td>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>

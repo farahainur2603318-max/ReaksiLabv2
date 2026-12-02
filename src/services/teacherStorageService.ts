@@ -219,36 +219,177 @@ export const teacherStorageService = {
   },
 
   /**
+   * Mengambil data identitas peserta didik yang tersimpan berdasarkan UID atau email
+   */
+  getStudentRecordForUser(uid?: string, email?: string): StudentItem | null {
+    const normalizedEmail = (email || '').trim().toLowerCase();
+    const students = this.getStudents();
+    return (
+      students.find(
+        (s) =>
+          (uid && s.id === uid) ||
+          (normalizedEmail && s.email && s.email.trim().toLowerCase() === normalizedEmail)
+      ) || null
+    );
+  },
+
+  /**
+   * Menyimpan identitas resmi siswa (Nama Lengkap & Kelas) secara permanen ke database tanpa duplikasi
+   */
+  saveStudentIdentity(user: UserProfile): void {
+    if (!user.isLoggedIn) return;
+    const uid = user.uid || `usr-${user.email.toLowerCase()}`;
+    const cleanName = user.name.trim();
+    const cleanClass = (user.kelas || '').trim();
+    const normalizedEmail = (user.email || '').trim().toLowerCase();
+
+    const students = this.getStudents();
+    const matchingIndices: number[] = [];
+    students.forEach((s, i) => {
+      if (
+        s.id === uid ||
+        (normalizedEmail && s.email && s.email.trim().toLowerCase() === normalizedEmail)
+      ) {
+        matchingIndices.push(i);
+      }
+    });
+
+    const baseStudent = matchingIndices.length > 0 ? students[matchingIndices[0]] : null;
+    const updatedStudent: StudentItem = {
+      id: uid,
+      nis: baseStudent?.nis || '',
+      nisn: baseStudent?.nisn || '',
+      gender: baseStudent?.gender,
+      phone: baseStudent?.phone,
+      name: cleanName || baseStudent?.name || 'Peserta Didik',
+      kelas: cleanClass || baseStudent?.kelas || '',
+      email: user.email || baseStudent?.email || '',
+      identityCompleted: true,
+      createdAt: baseStudent?.createdAt || new Date().toISOString(),
+    };
+
+    // Hapus duplikat jika ada entri lama berdasar email lalu simpan 1 entri kanonis berdasar UID
+    const deduplicatedStudents = students.filter((_, idx) => !matchingIndices.includes(idx));
+    const nextStudents = [updatedStudent, ...deduplicatedStudents];
+    safeSet(KEYS.STUDENTS, nextStudents);
+    void firestoreSet('students', uid, updatedStudent);
+
+    // Sinkronkan juga ke data progres belajar tanpa menghapus riwayat progres & nilai formatif/akhir
+    const allProgress = this.getAllProgress();
+    const matchingProgIndices: number[] = [];
+    allProgress.forEach((p, i) => {
+      if (
+        p.uid === uid ||
+        (normalizedEmail && p.email && p.email.trim().toLowerCase() === normalizedEmail)
+      ) {
+        matchingProgIndices.push(i);
+      }
+    });
+
+    const existingProg = matchingProgIndices.length > 0 ? allProgress[matchingProgIndices[0]] : null;
+    const updatedProgress: StudentLearningProgress = existingProg
+      ? {
+          ...existingProg,
+          uid,
+          studentName: updatedStudent.name,
+          email: updatedStudent.email || existingProg.email,
+          kelas: updatedStudent.kelas,
+          updatedAt: new Date().toISOString(),
+        }
+      : {
+          uid,
+          studentName: updatedStudent.name,
+          email: updatedStudent.email || '',
+          kelas: updatedStudent.kelas,
+          visitedSections: [],
+          completedChapters: [],
+          progressPercent: 0,
+          formativeScores: {},
+          updatedAt: new Date().toISOString(),
+        };
+
+    const deduplicatedProgress = allProgress.filter((_, idx) => !matchingProgIndices.includes(idx));
+    safeSet(KEYS.PROGRESS, [updatedProgress, ...deduplicatedProgress]);
+    void firestoreSet('student_progress', uid, updatedProgress);
+
+    // Perbarui identitas pada riwayat submisi evaluasi yang terhubung dengan akun ini
+    const submissions = this.getSubmissions();
+    let submissionsChanged = false;
+    const nextSubmissions = submissions.map((sub) => {
+      const sameUser =
+        sub.studentId === uid ||
+        (normalizedEmail && sub.email && sub.email.trim().toLowerCase() === normalizedEmail);
+      if (!sameUser) return sub;
+      submissionsChanged = true;
+      const patched = {
+        ...sub,
+        studentId: uid,
+        studentName: updatedStudent.name,
+        email: updatedStudent.email || sub.email,
+        kelas: updatedStudent.kelas,
+      };
+      void firestoreSet('submissions', sub.id, patched);
+      return patched;
+    });
+    if (submissionsChanged) {
+      safeSet(KEYS.SUBMISSIONS, nextSubmissions);
+    }
+
+    if (!baseStudent?.identityCompleted) {
+      this.addActivity(
+        'Identitas Siswa Dilengkapi',
+        `${updatedStudent.name} (${updatedStudent.kelas}) melengkapi profil dan mulai belajar.`,
+        'student'
+      );
+    }
+    emitDataUpdated();
+  },
+
+  /**
    * Mendaftarkan/menyinkronkan akun siswa yang login ke daftar peserta didik & progres
    */
   syncLoggedInUser(user: UserProfile): void {
     if (!user.isLoggedIn || user.role !== 'siswa') return;
     const uid = user.uid || `usr-${user.email.toLowerCase()}`;
-    const kelas = user.kelas || 'XI MIPA 1';
+    const incomingClass = (user.kelas || '').trim();
+    const normalizedEmail = (user.email || '').trim().toLowerCase();
 
     const students = this.getStudents();
     const existingIdx = students.findIndex(
-      (s) => s.id === uid || (s.email && user.email && s.email.toLowerCase() === user.email.toLowerCase())
+      (s) =>
+        s.id === uid ||
+        (normalizedEmail && s.email && s.email.trim().toLowerCase() === normalizedEmail)
     );
 
-    const studentRecord: StudentItem =
-      existingIdx >= 0
-        ? {
-            ...students[existingIdx],
-            id: uid,
-            name: user.name || students[existingIdx].name,
-            email: user.email || students[existingIdx].email,
-            kelas: students[existingIdx].kelas || kelas,
-          }
-        : {
-            id: uid,
-            nis: '',
-            nisn: '',
-            name: user.name,
-            kelas,
-            email: user.email,
-            createdAt: new Date().toISOString(),
-          };
+    const existing = existingIdx >= 0 ? students[existingIdx] : null;
+    const resolvedIdentityDone = Boolean(user.identityCompleted || existing?.identityCompleted);
+    const resolvedName =
+      user.identityCompleted && user.name
+        ? user.name
+        : existing?.identityCompleted && existing?.name
+        ? existing.name
+        : user.name || existing?.name || 'Peserta Didik';
+    const resolvedKelas = incomingClass || existing?.kelas || '';
+
+    const studentRecord: StudentItem = existing
+      ? {
+          ...existing,
+          id: uid,
+          name: resolvedName,
+          email: user.email || existing.email,
+          kelas: resolvedKelas,
+          identityCompleted: resolvedIdentityDone,
+        }
+      : {
+          id: uid,
+          nis: '',
+          nisn: '',
+          name: resolvedName,
+          kelas: resolvedKelas,
+          identityCompleted: resolvedIdentityDone,
+          email: user.email,
+          createdAt: new Date().toISOString(),
+        };
 
     let updatedStudents: StudentItem[];
     if (existingIdx >= 0) {
@@ -258,7 +399,7 @@ export const teacherStorageService = {
       updatedStudents = [studentRecord, ...students];
       this.addActivity(
         'Akun Siswa Terdaftar',
-        `${studentRecord.name} (${studentRecord.kelas}) masuk dan terhubung ke sistem.`,
+        `${studentRecord.name}${studentRecord.kelas ? ` (${studentRecord.kelas})` : ''} masuk dan terhubung ke sistem.`,
         'student'
       );
     }
@@ -268,7 +409,9 @@ export const teacherStorageService = {
     // Pastikan entri progres belajar tersedia untuk akun ini tanpa duplikasi email/UID
     const allProgress = this.getAllProgress();
     const progIdx = allProgress.findIndex(
-      (p) => p.uid === uid || (p.email && user.email && p.email.toLowerCase() === user.email.toLowerCase())
+      (p) =>
+        p.uid === uid ||
+        (normalizedEmail && p.email && p.email.trim().toLowerCase() === normalizedEmail)
     );
     if (progIdx < 0) {
       const initProgress: StudentLearningProgress = {
@@ -284,13 +427,17 @@ export const teacherStorageService = {
       };
       safeSet(KEYS.PROGRESS, [initProgress, ...allProgress]);
       void firestoreSet('student_progress', uid, initProgress);
-    } else if (allProgress[progIdx].uid !== uid || allProgress[progIdx].studentName !== studentRecord.name) {
+    } else if (
+      allProgress[progIdx].uid !== uid ||
+      allProgress[progIdx].studentName !== studentRecord.name ||
+      allProgress[progIdx].kelas !== studentRecord.kelas
+    ) {
       const mergedProg: StudentLearningProgress = {
         ...allProgress[progIdx],
         uid,
         studentName: studentRecord.name,
         email: studentRecord.email || allProgress[progIdx].email,
-        kelas: allProgress[progIdx].kelas || studentRecord.kelas,
+        kelas: studentRecord.kelas || allProgress[progIdx].kelas,
         updatedAt: new Date().toISOString(),
       };
       const updatedProgList = allProgress.map((p, i) => (i === progIdx ? mergedProg : p));

@@ -84,6 +84,7 @@ interface StoredAccountMeta {
   kelas?: string;
   name?: string;
   email?: string;
+  identityCompleted?: boolean;
 }
 
 const pendingAccountMetaByEmail = new Map<string, StoredAccountMeta>();
@@ -156,7 +157,8 @@ export const formatFirebaseUser = (
   user: User,
   role: 'siswa' | 'guru' = 'siswa',
   method: 'google' | 'email' = 'email',
-  kelas = 'XI MIPA 1'
+  kelas = '',
+  identityCompleted = false
 ): UserProfile => {
   const isGoogle = method === 'google' || user.providerData.some((p) => p.providerId === 'google.com');
   return {
@@ -165,6 +167,7 @@ export const formatFirebaseUser = (
     email: user.email || '',
     role,
     kelas,
+    identityCompleted,
     avatar: isGoogle ? '🧪' : role === 'guru' ? '👨‍🏫' : '🧑‍🔬',
     photoURL: user.photoURL || undefined,
     isLoggedIn: true,
@@ -193,11 +196,17 @@ export const fetchStoredAccountMeta = async (
       'Firestore read user meta'
     );
     if (snap.exists()) {
-      const data = snap.data() as { kelas?: string; name?: string; email?: string };
+      const data = snap.data() as {
+        kelas?: string;
+        name?: string;
+        email?: string;
+        identityCompleted?: boolean;
+      };
       const meta: StoredAccountMeta = {
-        kelas: data.kelas || localMeta?.kelas || 'XI MIPA 1',
+        kelas: data.kelas || localMeta?.kelas || '',
         name: data.name || localMeta?.name,
         email: data.email || localMeta?.email,
+        identityCompleted: Boolean(data.identityCompleted || localMeta?.identityCompleted),
       };
       writeLocalAccountRegistry(uid, meta);
       return meta;
@@ -217,13 +226,20 @@ export const fetchStoredAccountMeta = async (
 export const persistUserAccountMeta = async (profile: UserProfile): Promise<void> => {
   if (!profile.uid) return;
   const existing = readLocalAccountRegistry()[profile.uid];
-  const preservedKelas = profile.kelas || existing?.kelas || 'XI MIPA 1';
-  const preservedName = profile.name || existing?.name || 'Pengguna ReaksiLab';
+  const preservedIdentityCompleted = Boolean(profile.identityCompleted || existing?.identityCompleted);
+  const preservedKelas = profile.kelas || existing?.kelas || '';
+  const preservedName =
+    profile.identityCompleted && profile.name
+      ? profile.name
+      : existing?.identityCompleted && existing?.name
+      ? existing.name
+      : profile.name || existing?.name || 'Pengguna ReaksiLab';
 
   writeLocalAccountRegistry(profile.uid, {
     kelas: preservedKelas,
     name: preservedName,
     email: profile.email || existing?.email,
+    identityCompleted: preservedIdentityCompleted,
   });
 
   if (!dbInstance || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
@@ -237,6 +253,7 @@ export const persistUserAccountMeta = async (profile: UserProfile): Promise<void
       name: preservedName,
       email: profile.email,
       kelas: preservedKelas,
+      identityCompleted: preservedIdentityCompleted,
       lastSessionMode: profile.role,
       loginMethod: profile.loginMethod || 'email',
       lastLoginAt: new Date().toISOString(),
@@ -246,6 +263,59 @@ export const persistUserAccountMeta = async (profile: UserProfile): Promise<void
     firestoreUnavailableUntil = Date.now() + FIRESTORE_BACKOFF_MS;
     console.warn('Firestore write user meta ditunda/gagal:', err);
   });
+};
+
+/**
+ * Menyimpan pembaruan identitas resmi siswa (Nama Lengkap & Kelas) secara permanen ke akun & Firestore.
+ */
+export const saveStudentIdentityProfile = async (profile: UserProfile): Promise<UserProfile> => {
+  const finalized: UserProfile = {
+    ...profile,
+    name: profile.name.trim(),
+    kelas: (profile.kelas || '').trim(),
+    identityCompleted: true,
+  };
+
+  if (finalized.uid) {
+    writeLocalAccountRegistry(finalized.uid, {
+      kelas: finalized.kelas,
+      name: finalized.name,
+      email: finalized.email,
+      identityCompleted: true,
+    });
+  }
+
+  if (authInstance?.currentUser && finalized.name) {
+    void updateProfile(authInstance.currentUser, { displayName: finalized.name }).catch(() => {
+      // ignore non-critical display name sync error
+    });
+  }
+
+  if (finalized.uid && dbInstance && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+    try {
+      await withTimeout(
+        setDoc(
+          doc(dbInstance, 'users', finalized.uid),
+          {
+            uid: finalized.uid,
+            name: finalized.name,
+            email: finalized.email,
+            kelas: finalized.kelas,
+            identityCompleted: true,
+            updatedAt: new Date().toISOString(),
+          },
+          { merge: true }
+        ),
+        FIRESTORE_META_TIMEOUT_MS,
+        'Firestore save student identity'
+      );
+    } catch (err) {
+      firestoreUnavailableUntil = Date.now() + FIRESTORE_BACKOFF_MS;
+      console.warn('Firestore save identity fallback lokal:', err);
+    }
+  }
+
+  return finalized;
 };
 
 export const getFirebaseAuthErrorMessage = (errorCode: string, fallbackMessage?: string): string => {
@@ -367,11 +437,21 @@ export const signInWithGoogle = async (
     }
 
     const stored = await fetchStoredAccountMeta(result.user.uid);
-    const kelas = stored?.kelas || 'XI MIPA 1';
-    const baseProfile = formatFirebaseUser(result.user, requestedRole, 'google', kelas);
+    const kelas = stored?.kelas || '';
+    const identityCompleted = Boolean(stored?.identityCompleted);
+    const baseProfile = formatFirebaseUser(
+      result.user,
+      requestedRole,
+      'google',
+      kelas,
+      identityCompleted
+    );
     const profile: UserProfile = {
       ...baseProfile,
-      name: result.user.displayName || stored?.name || baseProfile.name,
+      name:
+        identityCompleted && stored?.name
+          ? stored.name
+          : result.user.displayName || stored?.name || baseProfile.name,
     };
     void persistUserAccountMeta(profile);
     return profile;
@@ -414,11 +494,21 @@ export const signInWithEmail = async (
     }
 
     const stored = await fetchStoredAccountMeta(result.user.uid);
-    const kelas = stored?.kelas || 'XI MIPA 1';
-    const baseProfile = formatFirebaseUser(result.user, requestedRole, 'email', kelas);
+    const kelas = stored?.kelas || '';
+    const identityCompleted = Boolean(stored?.identityCompleted);
+    const baseProfile = formatFirebaseUser(
+      result.user,
+      requestedRole,
+      'email',
+      kelas,
+      identityCompleted
+    );
     const profile: UserProfile = {
       ...baseProfile,
-      name: result.user.displayName || stored?.name || baseProfile.name,
+      name:
+        identityCompleted && stored?.name
+          ? stored.name
+          : result.user.displayName || stored?.name || baseProfile.name,
     };
     void persistUserAccountMeta(profile);
     return profile;
@@ -436,7 +526,7 @@ export const registerWithEmail = async (
   email: string,
   pass: string,
   fullName: string,
-  kelas = 'XI MIPA 1'
+  kelas = ''
 ): Promise<UserProfile> => {
   if (!authInstance || !isInitialized) {
     throw { code: 'auth/invalid-api-key', message: 'Layanan Firebase belum siap.' };
@@ -444,13 +534,20 @@ export const registerWithEmail = async (
   const cleanName = fullName.trim();
   const normalizedEmail = email.trim().toLowerCase();
   clearTeacherSession();
-  setPendingRegistrationMeta(normalizedEmail, { role: 'siswa', kelas, name: cleanName, email: normalizedEmail });
+  setPendingRegistrationMeta(normalizedEmail, {
+    role: 'siswa',
+    kelas,
+    name: cleanName,
+    email: normalizedEmail,
+    identityCompleted: false,
+  });
   try {
     const result = await createUserWithEmailAndPassword(authInstance, normalizedEmail, pass);
     writeLocalAccountRegistry(result.user.uid, {
       kelas,
       name: cleanName || result.user.email?.split('@')[0],
       email: normalizedEmail,
+      identityCompleted: false,
     });
     if (cleanName) {
       void updateProfile(result.user, { displayName: cleanName }).catch(() => {
@@ -461,7 +558,8 @@ export const registerWithEmail = async (
       { ...result.user, displayName: cleanName || result.user.displayName } as User,
       'siswa',
       'email',
-      kelas
+      kelas,
+      false
     );
     void persistUserAccountMeta(profile);
     return profile;

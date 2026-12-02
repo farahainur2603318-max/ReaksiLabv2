@@ -14,6 +14,7 @@ export interface UserProfile {
   email: string;
   role: 'siswa' | 'guru';
   kelas?: string;
+  identityCompleted?: boolean;
   avatar?: string;
   photoURL?: string;
   isLoggedIn: boolean;
@@ -79,7 +80,8 @@ export interface StudentItem {
   nis: string;
   nisn: string;
   name: string;
-  kelas: string; // e.g. 'XI MIPA 1', 'XI MIPA 2'
+  kelas: string; // e.g. 'XI MIPA 1' s.d. 'XI MIPA 4'
+  identityCompleted?: boolean;
   gender?: 'L' | 'P';
   email?: string;
   phone?: string;

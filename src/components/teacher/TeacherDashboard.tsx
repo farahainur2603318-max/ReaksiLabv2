@@ -19,11 +19,9 @@ import {
   verifyTeacherSessionWithBackend,
   clearTeacherSession,
 } from '../../services/teacherAuthService';
-import { TeacherOverviewTab } from './tabs/TeacherOverviewTab';
 import { StudentManagerTab } from './tabs/StudentManagerTab';
 import { GradeManagerTab } from './tabs/GradeManagerTab';
 import { QuestionManagerTab } from './tabs/QuestionManagerTab';
-import { EvaluationResultsTab } from './tabs/EvaluationResultsTab';
 import { DataExportImportTab } from './tabs/DataExportImportTab';
 
 interface TeacherDashboardProps {
@@ -32,14 +30,14 @@ interface TeacherDashboardProps {
   onRevokeTeacherAccess?: () => void;
 }
 
-type TabType = 'overview' | 'students' | 'grades' | 'questions' | 'evaluation' | 'export';
+type TabType = 'students' | 'grades' | 'questions' | 'export';
 
 export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   currentUser,
   onBackToHome,
   onRevokeTeacherAccess,
 }) => {
-  const [activeTab, setActiveTab] = useState<TabType>('overview');
+  const [activeTab, setActiveTab] = useState<TabType>('students');
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [sessionVerification, setSessionVerification] = useState<{
@@ -71,7 +69,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const [config, setConfig] = useState<GradingWeightConfig>(() => teacherStorageService.getGradingConfig());
   const [questions, setQuestions] = useState<QuestionItem[]>(() => teacherStorageService.getQuestions());
   const [submissions, setSubmissions] = useState(() => teacherStorageService.getSubmissions());
-  const [activities, setActivities] = useState(() => teacherStorageService.getActivities());
   const [progressList, setProgressList] = useState<StudentLearningProgress[]>(() =>
     teacherStorageService.getAllProgress()
   );
@@ -82,7 +79,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     setConfig(teacherStorageService.getGradingConfig());
     setQuestions(teacherStorageService.getQuestions());
     setSubmissions(teacherStorageService.getSubmissions());
-    setActivities(teacherStorageService.getActivities());
     setProgressList(teacherStorageService.getAllProgress());
   }, []);
 
@@ -252,11 +248,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   }
 
   const tabTitles: Record<TabType, string> = {
-    overview: 'Ringkasan Dashboard',
-    students: 'Data Peserta Didik',
-    grades: 'Input & Manajemen Nilai',
+    students: 'Data & Progres Siswa',
+    grades: 'Input & Rekap Nilai',
     questions: 'Manajemen Bank Soal',
-    evaluation: 'Hasil Evaluasi & Analisis',
     export: 'Ekspor & Impor Data',
   };
 
@@ -276,18 +270,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         </div>
 
         <nav className="sidebar-nav-menu" role="navigation">
-          <button
-            type="button"
-            className={`nav-menu-item ${activeTab === 'overview' ? 'active' : ''}`}
-            onClick={() => {
-              setActiveTab('overview');
-              setIsMobileSidebarOpen(false);
-            }}
-          >
-            <span className="nav-icon">📊</span>
-            <span className="nav-text">Ringkasan Dashboard</span>
-          </button>
-
           <button
             type="button"
             className={`nav-menu-item ${activeTab === 'students' ? 'active' : ''}`}
@@ -324,19 +306,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             <span className="nav-icon">❓</span>
             <span className="nav-text">Manajemen Bank Soal</span>
             <span className="nav-count-badge purple">{questions.filter((q) => q.isPublished).length}</span>
-          </button>
-
-          <button
-            type="button"
-            className={`nav-menu-item ${activeTab === 'evaluation' ? 'active' : ''}`}
-            onClick={() => {
-              setActiveTab('evaluation');
-              setIsMobileSidebarOpen(false);
-            }}
-          >
-            <span className="nav-icon">📈</span>
-            <span className="nav-text">Hasil Evaluasi &amp; Butir Soal</span>
-            <span className="nav-count-badge">{submissions.length}</span>
           </button>
 
           <button
@@ -426,19 +395,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         </header>
 
         <div className="teacher-content-container">
-          {activeTab === 'overview' && (
-            <TeacherOverviewTab
-              students={students}
-              grades={grades}
-              questions={questions}
-              submissions={submissions}
-              activities={activities}
-              progressList={progressList}
-              config={config}
-              onNavigateTab={(tab) => setActiveTab(tab as TabType)}
-            />
-          )}
-
           {activeTab === 'students' && (
             <StudentManagerTab
               students={students}
@@ -465,14 +421,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
               onSaveQuestion={handleSaveQuestion}
               onDeleteQuestion={handleDeleteQuestion}
               onTogglePublish={handleTogglePublish}
-            />
-          )}
-
-          {activeTab === 'evaluation' && (
-            <EvaluationResultsTab
-              submissions={submissions}
-              questions={questions}
-              config={config}
             />
           )}
 

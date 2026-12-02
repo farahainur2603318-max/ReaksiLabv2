@@ -6,6 +6,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import type { ViewMode, UserProfile } from './types';
 import { AuthPage } from './components/auth/AuthPage';
+import { StudentIdentityModal } from './components/auth/StudentIdentityModal';
+import { isStudentIdentityComplete } from './utils/studentIdentity';
 import {
   auth,
   onAuthStateChanged,
@@ -13,6 +15,7 @@ import {
   fetchStoredAccountMeta,
   getPendingRegistrationMeta,
   persistUserAccountMeta,
+  saveStudentIdentityProfile,
   logoutFromFirebase,
   isTeacherAuthVerificationPending,
   resolveActiveSessionRole,
@@ -53,12 +56,21 @@ function loadValidStoredUser(): UserProfile | null {
   }
 }
 
+const LEARNING_VIEW_LABELS: Partial<Record<ViewMode, string>> = {
+  bab1: 'Bab 1: Mengenal Laju Reaksi',
+  bab2: 'Bab 2: Teori Tumbukan & Energi Aktivasi',
+  bab3: 'Bab 3: Faktor Laju',
+  bab4: 'Bab 4: Analisis Data & Hukum Laju',
+  bab5: 'Bab 5: Evaluasi Pembelajaran',
+};
+
 export const App: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => loadValidStoredUser());
 
   const [currentView, setCurrentView] = useState<ViewMode>(() =>
     loadValidStoredUser() ? 'home' : 'auth'
   );
+  const [pendingLearningView, setPendingLearningView] = useState<ViewMode | null>(null);
 
   const syncedUidRef = useRef<string | null>(null);
   const isLoggingOutRef = useRef<boolean>(false);
@@ -74,7 +86,38 @@ export const App: React.FC = () => {
     syncedUidRef.current = uidKey;
 
     teacherStorageService.syncLoggedInUser(currentUser);
-    void teacherStorageService.syncAllFromFirestore();
+    void teacherStorageService.syncAllFromFirestore().then(() => {
+      const syncedStudent = teacherStorageService.getStudentRecordForUser(
+        currentUser.uid,
+        currentUser.email
+      );
+      if (syncedStudent?.identityCompleted && syncedStudent.kelas) {
+        setCurrentUser((prev) => {
+          if (!prev || (prev.uid !== syncedStudent.id && prev.email !== syncedStudent.email)) {
+            return prev;
+          }
+          if (
+            prev.identityCompleted &&
+            prev.name === syncedStudent.name &&
+            prev.kelas === syncedStudent.kelas
+          ) {
+            return prev;
+          }
+          const updated: UserProfile = {
+            ...prev,
+            name: syncedStudent.name || prev.name,
+            kelas: syncedStudent.kelas,
+            identityCompleted: true,
+          };
+          try {
+            localStorage.setItem('reaksilab_user_profile', JSON.stringify(updated));
+          } catch {
+            // ignore
+          }
+          return updated;
+        });
+      }
+    });
   }, [currentUser]);
 
   // Sinkronisasi status autentikasi real-time dari Firebase tanpa memblokir perpindahan halaman
@@ -88,8 +131,9 @@ export const App: React.FC = () => {
       const storedMeta = pendingMeta ? null : await fetchStoredAccountMeta(firebaseUser.uid);
       if (!isActive || isLoggingOutRef.current || isTeacherAuthVerificationPending()) return;
 
-      let fallbackKelas = 'XI MIPA 1';
+      let fallbackKelas = '';
       let fallbackName: string | undefined;
+      let fallbackIdentityCompleted = false;
       try {
         const saved = localStorage.getItem('reaksilab_user_profile');
         if (saved) {
@@ -97,25 +141,46 @@ export const App: React.FC = () => {
           if (parsed.uid === firebaseUser.uid) {
             if (parsed.kelas) fallbackKelas = parsed.kelas;
             if (parsed.name) fallbackName = parsed.name;
+            if (parsed.identityCompleted) fallbackIdentityCompleted = true;
           }
         }
       } catch {
         // ignore storage errors
       }
 
+      const dbStudent = teacherStorageService.getStudentRecordForUser(
+        firebaseUser.uid,
+        firebaseUser.email || undefined
+      );
+
       // Peran guru hanya berlaku jika sesi backend guru terverifikasi aktif di sessionStorage
       const resolvedRole: 'siswa' | 'guru' = pendingMeta?.role
         ? pendingMeta.role
         : resolveActiveSessionRole(firebaseUser.uid);
-      const resolvedKelas = pendingMeta?.kelas || storedMeta?.kelas || fallbackKelas;
+      const resolvedIdentityCompleted = Boolean(
+        pendingMeta?.identityCompleted ||
+          storedMeta?.identityCompleted ||
+          dbStudent?.identityCompleted ||
+          fallbackIdentityCompleted
+      );
+      const resolvedKelas =
+        pendingMeta?.kelas || storedMeta?.kelas || dbStudent?.kelas || fallbackKelas;
       const resolvedMethod: 'google' | 'email' = firebaseUser.providerData.some(
         (p) => p.providerId === 'google.com'
       )
         ? 'google'
         : 'email';
 
-      const baseProfile = formatFirebaseUser(firebaseUser, resolvedRole, resolvedMethod, resolvedKelas);
-      const resolvedName = pendingMeta?.name || storedMeta?.name || fallbackName || baseProfile.name;
+      const baseProfile = formatFirebaseUser(
+        firebaseUser,
+        resolvedRole,
+        resolvedMethod,
+        resolvedKelas,
+        resolvedIdentityCompleted
+      );
+      const resolvedName = resolvedIdentityCompleted
+        ? pendingMeta?.name || storedMeta?.name || dbStudent?.name || fallbackName || baseProfile.name
+        : pendingMeta?.name || baseProfile.name || storedMeta?.name || fallbackName || 'Pengguna ReaksiLab';
       const profile: UserProfile = {
         ...baseProfile,
         name: resolvedName,
@@ -128,6 +193,7 @@ export const App: React.FC = () => {
           prev.role === profile.role &&
           prev.kelas === profile.kelas &&
           prev.name === profile.name &&
+          Boolean(prev.identityCompleted) === Boolean(profile.identityCompleted) &&
           prev.loginMethod === profile.loginMethod
         ) {
           return prev;
@@ -165,15 +231,67 @@ export const App: React.FC = () => {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
+    if (
+      view in LEARNING_VIEW_LABELS &&
+      currentUser?.role === 'siswa' &&
+      !isStudentIdentityComplete(currentUser)
+    ) {
+      setPendingLearningView(view);
+      return;
+    }
     setCurrentView(view);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSaveStudentIdentity = async (
+    fullName: string,
+    kelas: string
+  ): Promise<UserProfile> => {
+    if (!currentUser) {
+      throw new Error('Pengguna belum login.');
+    }
+    const finalProfile = await saveStudentIdentityProfile({
+      ...currentUser,
+      name: fullName,
+      kelas,
+      identityCompleted: true,
+    });
+    teacherStorageService.saveStudentIdentity(finalProfile);
+    setCurrentUser(finalProfile);
+    try {
+      localStorage.setItem('reaksilab_user_profile', JSON.stringify(finalProfile));
+    } catch {
+      // ignore
+    }
+    return finalProfile;
+  };
+
+  const handleContinueAfterWelcome = () => {
+    const destination = pendingLearningView || 'bab1';
+    setPendingLearningView(null);
+    setCurrentView(destination);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleLoginSuccess = (user: UserProfile) => {
     isLoggingOutRef.current = false;
-    setCurrentUser(user);
+    setPendingLearningView(null);
+    const dbStudent =
+      user.role === 'siswa'
+        ? teacherStorageService.getStudentRecordForUser(user.uid, user.email)
+        : null;
+    const hydratedUser: UserProfile =
+      dbStudent?.identityCompleted && dbStudent.kelas && !user.identityCompleted
+        ? {
+            ...user,
+            name: dbStudent.name || user.name,
+            kelas: dbStudent.kelas,
+            identityCompleted: true,
+          }
+        : user;
+    setCurrentUser(hydratedUser);
     try {
-      localStorage.setItem('reaksilab_user_profile', JSON.stringify(user));
+      localStorage.setItem('reaksilab_user_profile', JSON.stringify(hydratedUser));
     } catch {
       // localStorage handling
     }
@@ -184,6 +302,7 @@ export const App: React.FC = () => {
   const handleLogout = async () => {
     isLoggingOutRef.current = true;
     syncedUidRef.current = null;
+    setPendingLearningView(null);
     try {
       await logoutFromFirebase();
     } catch {
@@ -330,6 +449,16 @@ export const App: React.FC = () => {
 
       {isAuthenticated && currentView !== 'auth' && currentView !== 'teacherdashboard' && (
         <Footer onNavigate={handleNavigate} />
+      )}
+
+      {isAuthenticated && pendingLearningView && currentUser && (
+        <StudentIdentityModal
+          user={currentUser}
+          targetLabel={LEARNING_VIEW_LABELS[pendingLearningView] || 'Materi Pembelajaran'}
+          onSaveIdentity={handleSaveStudentIdentity}
+          onContinueLearning={handleContinueAfterWelcome}
+          onCancel={() => setPendingLearningView(null)}
+        />
       )}
     </div>
   );
