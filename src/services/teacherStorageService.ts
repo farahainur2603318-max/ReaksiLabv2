@@ -16,7 +16,7 @@ import {
   onSnapshot,
   setDoc,
 } from 'firebase/firestore';
-import { db } from '../config/firebase';
+import { db, waitForFirebaseAuthReady } from '../config/firebase';
 import { deriveUnlockedChapters } from '../utils/chapterProgression';
 import type {
   StudentItem,
@@ -69,7 +69,66 @@ const KEYS = {
   SUBMISSIONS: 'reaksilab_submissions_v2',
   ACTIVITIES: 'reaksilab_teacher_activities_v2',
   PROGRESS: 'reaksilab_learning_progress_v2',
+  PENDING_SYNC: 'reaksilab_pending_sync_v2',
 };
+
+export interface FirestoreSyncStatus {
+  state: 'idle' | 'syncing' | 'synced' | 'error';
+  errorCode?: string;
+  errorMessage?: string;
+  lastSyncedAt?: string;
+  pendingCount: number;
+}
+
+interface PendingWriteEntry {
+  collectionName: string;
+  docId: string;
+  data: Record<string, unknown>;
+  queuedAt: string;
+}
+
+let syncDiagnostics: FirestoreSyncStatus = {
+  state: 'idle',
+  pendingCount: 0,
+};
+
+function emitSyncStatus(): void {
+  try {
+    window.dispatchEvent(new CustomEvent('reaksilab-sync-status'));
+  } catch {
+    // ignore
+  }
+}
+
+function formatFirestoreErrorDetail(err: unknown): { code: string; message: string } {
+  const e = err as { code?: string; message?: string };
+  const code = e?.code || 'unknown';
+  if (code === 'permission-denied') {
+    return {
+      code,
+      message:
+        'Izin akses Cloud Firestore ditolak (permission-denied). Periksa Firestore Security Rules di Firebase Console.',
+    };
+  }
+  if (code === 'not-found') {
+    return {
+      code,
+      message:
+        'Database Cloud Firestore belum dibuat atau tidak ditemukan pada project Firebase.',
+    };
+  }
+  if (code === 'unavailable' || code === 'failed-precondition') {
+    return {
+      code,
+      message:
+        'Cloud Firestore sedang tidak terjangkau dari jaringan ini (mode cache lokal aktif sementara).',
+    };
+  }
+  return {
+    code,
+    message: e?.message || 'Sinkronisasi Firestore mengalami kendala.',
+  };
+}
 
 // Bersihkan sisa kunci dummy v1 agar tidak pernah muncul di Panel Guru
 const LEGACY_DUMMY_KEYS = [
@@ -133,14 +192,75 @@ function stripUndefinedDeep<T>(value: T): T {
   return value;
 }
 
-async function firestoreSet(collectionName: string, docId: string, data: unknown): Promise<boolean> {
+function readPendingQueue(): PendingWriteEntry[] {
+  return safeGet<PendingWriteEntry[]>(KEYS.PENDING_SYNC, []);
+}
+
+function writePendingQueue(entries: PendingWriteEntry[]): void {
+  safeSet(KEYS.PENDING_SYNC, entries);
+  syncDiagnostics = {
+    ...syncDiagnostics,
+    pendingCount: entries.length,
+  };
+  emitSyncStatus();
+}
+
+function enqueuePendingWrite(
+  collectionName: string,
+  docId: string,
+  data: Record<string, unknown>
+): void {
+  const current = readPendingQueue();
+  const key = `${collectionName}/${docId}`;
+  const filtered = current.filter((item) => `${item.collectionName}/${item.docId}` !== key);
+  filtered.push({
+    collectionName,
+    docId,
+    data,
+    queuedAt: new Date().toISOString(),
+  });
+  writePendingQueue(filtered.slice(-100));
+}
+
+async function firestoreSet(
+  collectionName: string,
+  docId: string,
+  data: unknown,
+  queueOnFailure = true
+): Promise<boolean> {
+  const cleanPayload = stripUndefinedDeep(data) as Record<string, unknown>;
   if (!db) return false;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    if (queueOnFailure) enqueuePendingWrite(collectionName, docId, cleanPayload);
+    return false;
+  }
+
   try {
-    const cleanPayload = stripUndefinedDeep(data) as Record<string, unknown>;
+    await waitForFirebaseAuthReady();
     await setDoc(doc(db, collectionName, docId), cleanPayload, { merge: true });
+    if (syncDiagnostics.state === 'error') {
+      syncDiagnostics = {
+        state: 'synced',
+        lastSyncedAt: new Date().toISOString(),
+        pendingCount: readPendingQueue().length,
+      };
+      emitSyncStatus();
+    }
     return true;
   } catch (err) {
-    console.warn(`Firestore sync failed (${collectionName}/${docId}):`, err);
+    const detail = formatFirestoreErrorDetail(err);
+    console.warn(`Firestore sync failed (${collectionName}/${docId}):`, detail.code, err);
+    if (queueOnFailure) {
+      enqueuePendingWrite(collectionName, docId, cleanPayload);
+    }
+    syncDiagnostics = {
+      ...syncDiagnostics,
+      state: 'error',
+      errorCode: detail.code,
+      errorMessage: detail.message,
+      pendingCount: readPendingQueue().length,
+    };
+    emitSyncStatus();
     return false;
   }
 }
@@ -1177,150 +1297,341 @@ export const teacherStorageService = {
   },
 
   // ================= 7. SINKRONISASI CLOUD FIRESTORE =================
+  getSyncStatus(): FirestoreSyncStatus {
+    return {
+      ...syncDiagnostics,
+      pendingCount: readPendingQueue().length,
+    };
+  },
+
+  async flushPendingWrites(): Promise<void> {
+    if (!db) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    const queue = readPendingQueue();
+    if (queue.length === 0) return;
+
+    await waitForFirebaseAuthReady();
+    const remaining: PendingWriteEntry[] = [];
+    for (const item of queue) {
+      const ok = await firestoreSet(item.collectionName, item.docId, item.data, false);
+      if (!ok) {
+        remaining.push(item);
+      }
+    }
+    writePendingQueue(remaining);
+  },
+
   async flushUserRecordsToFirestore(user: UserProfile | null | undefined): Promise<void> {
     if (!db || !user?.isLoggedIn || user.role !== 'siswa') return;
+    await waitForFirebaseAuthReady();
     const uid = user.uid || `usr-${user.email.toLowerCase()}`;
     const student = this.getStudentRecordForUser(uid, user.email);
     if (student) {
-      void firestoreSet('students', student.id, student);
+      await firestoreSet('students', student.id, student);
     }
     const progress = this.getStudentProgress(uid, user.email);
     if (progress) {
-      void firestoreSet('student_progress', progress.uid, progress);
+      await firestoreSet('student_progress', progress.uid, progress);
     }
     const grade = this.getGrades().find((g) => g.studentId === uid);
     if (grade) {
-      void firestoreSet('grades', grade.studentId, grade);
+      await firestoreSet('grades', grade.studentId, grade);
     }
     const userSubs = this.getSubmissions().filter(
       (s) =>
         s.studentId === uid ||
         (s.email && user.email && s.email.toLowerCase() === user.email.toLowerCase())
     );
-    userSubs.slice(0, 20).forEach((sub) => {
-      void firestoreSet('submissions', sub.id, sub);
-    });
+    await Promise.all(
+      userSubs.slice(0, 20).map((sub) => firestoreSet('submissions', sub.id, sub))
+    );
   },
 
-  async syncAllFromFirestore(): Promise<void> {
-    if (!db) return;
-    try {
-      const [
-        studentsSnap,
-        gradesSnap,
-        progressSnap,
-        submissionsSnap,
-        questionsSnap,
-        activitiesSnap,
-        configSnap,
-      ] = await Promise.all([
-        getDocs(collection(db, 'students')),
-        getDocs(collection(db, 'grades')),
-        getDocs(collection(db, 'student_progress')),
-        getDocs(collection(db, 'submissions')),
-        getDocs(collection(db, 'questions')),
-        getDocs(collection(db, 'activities')),
-        getDocs(collection(db, 'grading_config')),
-      ]);
+  async syncAllFromFirestore(): Promise<FirestoreSyncStatus> {
+    if (!db) {
+      syncDiagnostics = {
+        state: 'error',
+        errorCode: 'firestore-not-initialized',
+        errorMessage: 'Cloud Firestore belum terinisialisasi.',
+        pendingCount: readPendingQueue().length,
+      };
+      emitSyncStatus();
+      return this.getSyncStatus();
+    }
 
-      const remoteStudents = studentsSnap.docs.map((d) => d.data() as StudentItem);
-      const remoteGrades = gradesSnap.docs.map((d) => d.data() as StudentGrade);
-      const remoteProgress = progressSnap.docs.map((d) => d.data() as StudentLearningProgress);
-      const remoteSubmissions = submissionsSnap.docs.map((d) => d.data() as StudentSubmission);
-      const remoteQuestions = questionsSnap.docs.map((d) => d.data() as QuestionItem);
-      const remoteActivities = activitiesSnap.docs.map((d) => d.data() as TeacherActivity);
+    syncDiagnostics = {
+      ...syncDiagnostics,
+      state: 'syncing',
+      pendingCount: readPendingQueue().length,
+    };
+    emitSyncStatus();
 
-      if (remoteStudents.length > 0) {
-        safeSet(KEYS.STUDENTS, mergeStudentsSmart(this.getStudents(), remoteStudents));
-      }
+    await waitForFirebaseAuthReady();
+    await this.flushPendingWrites();
+
+    const results = await Promise.allSettled([
+      getDocs(collection(db, 'students')),
+      getDocs(collection(db, 'grades')),
+      getDocs(collection(db, 'student_progress')),
+      getDocs(collection(db, 'submissions')),
+      getDocs(collection(db, 'questions')),
+      getDocs(collection(db, 'activities')),
+      getDocs(collection(db, 'grading_config')),
+      getDocs(collection(db, 'users')),
+    ]);
+
+    const [
+      studentsRes,
+      gradesRes,
+      progressRes,
+      submissionsRes,
+      questionsRes,
+      activitiesRes,
+      configRes,
+      usersRes,
+    ] = results;
+
+    let remoteStudents: StudentItem[] = [];
+    if (studentsRes.status === 'fulfilled') {
+      remoteStudents = studentsRes.value.docs.map((d) => d.data() as StudentItem);
+    }
+
+    // Backfill data akun dari koleksi `users` jika siswa sudah login dari perangkat lain
+    if (usersRes.status === 'fulfilled') {
+      const userDocs = usersRes.value.docs.map(
+        (d) =>
+          d.data() as {
+            uid?: string;
+            name?: string;
+            email?: string;
+            kelas?: string;
+            identityCompleted?: boolean;
+            lastSessionMode?: string;
+            lastLoginAt?: string;
+          }
+      );
+      const userDerivedStudents: StudentItem[] = userDocs
+        .filter((u) => u.uid && (u.identityCompleted || u.lastSessionMode !== 'guru'))
+        .map((u) => ({
+          id: String(u.uid),
+          nis: '',
+          nisn: '',
+          name: u.name || u.email?.split('@')[0] || 'Peserta Didik',
+          kelas: u.kelas || '',
+          email: u.email || '',
+          identityCompleted: Boolean(u.identityCompleted),
+          createdAt: u.lastLoginAt,
+        }));
+      remoteStudents = mergeStudentsSmart(userDerivedStudents, remoteStudents);
+    }
+
+    if (remoteStudents.length > 0) {
+      safeSet(KEYS.STUDENTS, mergeStudentsSmart(this.getStudents(), remoteStudents));
+    }
+
+    if (gradesRes.status === 'fulfilled') {
+      const remoteGrades = gradesRes.value.docs.map((d) => d.data() as StudentGrade);
       if (remoteGrades.length > 0) {
         safeSet(KEYS.GRADES, mergeGradesSmart(this.getGrades(), remoteGrades));
       }
+    }
+
+    if (progressRes.status === 'fulfilled') {
+      const remoteProgress = progressRes.value.docs.map((d) => d.data() as StudentLearningProgress);
       if (remoteProgress.length > 0) {
         safeSet(KEYS.PROGRESS, mergeProgressSmart(this.getAllProgress(), remoteProgress));
       }
+    }
+
+    if (submissionsRes.status === 'fulfilled') {
+      const remoteSubmissions = submissionsRes.value.docs.map((d) => d.data() as StudentSubmission);
       if (remoteSubmissions.length > 0) {
         const mergedSubs = mergeByKey(this.getSubmissions(), remoteSubmissions, (s) => s.id);
         mergedSubs.sort((a, b) => (b.submittedAt || '').localeCompare(a.submittedAt || ''));
         safeSet(KEYS.SUBMISSIONS, mergedSubs);
       }
+    }
+
+    if (questionsRes.status === 'fulfilled') {
+      const remoteQuestions = questionsRes.value.docs.map((d) => d.data() as QuestionItem);
       if (remoteQuestions.length > 0) {
         const mergedQ = mergeByKey(this.getQuestions(), remoteQuestions, (q) => String(q.id));
         mergedQ.sort((a, b) => a.order - b.order);
         safeSet(KEYS.QUESTIONS, mergedQ);
       }
+    }
+
+    if (activitiesRes.status === 'fulfilled') {
+      const remoteActivities = activitiesRes.value.docs.map((d) => d.data() as TeacherActivity);
       if (remoteActivities.length > 0) {
         const mergedAct = mergeByKey(this.getActivities(), remoteActivities, (a) => a.id);
         mergedAct.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
         safeSet(KEYS.ACTIVITIES, mergedAct.slice(0, 50));
       }
-      const cfgDoc = configSnap.docs.find((d) => d.id === 'default');
+    }
+
+    if (configRes.status === 'fulfilled') {
+      const cfgDoc = configRes.value.docs.find((d) => d.id === 'default');
       if (cfgDoc) {
         safeSet(KEYS.CONFIG, cfgDoc.data() as GradingWeightConfig);
       }
-      emitDataUpdated();
-    } catch (err) {
-      console.warn('Sinkronisasi Firestore Panel Guru tidak tersedia (menggunakan cache lokal):', err);
     }
+
+    const coreResults = [studentsRes, progressRes, gradesRes, submissionsRes];
+    const firstRejected = coreResults.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+    if (firstRejected) {
+      const detail = formatFirestoreErrorDetail(firstRejected.reason);
+      console.warn('Sebagian koleksi Firestore gagal disinkronkan:', detail.code, firstRejected.reason);
+      syncDiagnostics = {
+        state: 'error',
+        errorCode: detail.code,
+        errorMessage: detail.message,
+        pendingCount: readPendingQueue().length,
+      };
+    } else {
+      syncDiagnostics = {
+        state: 'synced',
+        lastSyncedAt: formatNow(),
+        pendingCount: readPendingQueue().length,
+      };
+    }
+
+    emitSyncStatus();
+    emitDataUpdated();
+    return this.getSyncStatus();
   },
 
   subscribeToFirestoreRealtime(onUpdate?: () => void): () => void {
     if (!db) return () => {};
     const unsubs: Array<() => void> = [];
     const notify = () => {
+      syncDiagnostics = {
+        ...syncDiagnostics,
+        state: 'synced',
+        lastSyncedAt: formatNow(),
+        pendingCount: readPendingQueue().length,
+      };
+      emitSyncStatus();
       emitDataUpdated();
       onUpdate?.();
+    };
+    const handleSnapshotError = (err: unknown) => {
+      const detail = formatFirestoreErrorDetail(err);
+      syncDiagnostics = {
+        ...syncDiagnostics,
+        state: 'error',
+        errorCode: detail.code,
+        errorMessage: detail.message,
+        pendingCount: readPendingQueue().length,
+      };
+      emitSyncStatus();
     };
 
     try {
       unsubs.push(
-        onSnapshot(collection(db, 'students'), (snap) => {
-          const remote = snap.docs.map((d) => d.data() as StudentItem);
-          if (remote.length > 0) {
-            safeSet(KEYS.STUDENTS, mergeStudentsSmart(this.getStudents(), remote));
-            notify();
-          }
-        }, () => {})
+        onSnapshot(
+          collection(db, 'students'),
+          (snap) => {
+            const remote = snap.docs.map((d) => d.data() as StudentItem);
+            if (remote.length > 0) {
+              safeSet(KEYS.STUDENTS, mergeStudentsSmart(this.getStudents(), remote));
+              notify();
+            }
+          },
+          handleSnapshotError
+        )
       );
       unsubs.push(
-        onSnapshot(collection(db, 'student_progress'), (snap) => {
-          const remote = snap.docs.map((d) => d.data() as StudentLearningProgress);
-          if (remote.length > 0) {
-            safeSet(KEYS.PROGRESS, mergeProgressSmart(this.getAllProgress(), remote));
-            notify();
-          }
-        }, () => {})
+        onSnapshot(
+          collection(db, 'users'),
+          (snap) => {
+            const userDocs = snap.docs.map(
+              (d) =>
+                d.data() as {
+                  uid?: string;
+                  name?: string;
+                  email?: string;
+                  kelas?: string;
+                  identityCompleted?: boolean;
+                  lastSessionMode?: string;
+                  lastLoginAt?: string;
+                }
+            );
+            const derived: StudentItem[] = userDocs
+              .filter((u) => u.uid && (u.identityCompleted || u.lastSessionMode !== 'guru'))
+              .map((u) => ({
+                id: String(u.uid),
+                nis: '',
+                nisn: '',
+                name: u.name || u.email?.split('@')[0] || 'Peserta Didik',
+                kelas: u.kelas || '',
+                email: u.email || '',
+                identityCompleted: Boolean(u.identityCompleted),
+                createdAt: u.lastLoginAt,
+              }));
+            if (derived.length > 0) {
+              safeSet(KEYS.STUDENTS, mergeStudentsSmart(this.getStudents(), derived));
+              notify();
+            }
+          },
+          () => {}
+        )
       );
       unsubs.push(
-        onSnapshot(collection(db, 'grades'), (snap) => {
-          const remote = snap.docs.map((d) => d.data() as StudentGrade);
-          if (remote.length > 0) {
-            safeSet(KEYS.GRADES, mergeGradesSmart(this.getGrades(), remote));
-            notify();
-          }
-        }, () => {})
+        onSnapshot(
+          collection(db, 'student_progress'),
+          (snap) => {
+            const remote = snap.docs.map((d) => d.data() as StudentLearningProgress);
+            if (remote.length > 0) {
+              safeSet(KEYS.PROGRESS, mergeProgressSmart(this.getAllProgress(), remote));
+              notify();
+            }
+          },
+          handleSnapshotError
+        )
       );
       unsubs.push(
-        onSnapshot(collection(db, 'submissions'), (snap) => {
-          const remote = snap.docs.map((d) => d.data() as StudentSubmission);
-          if (remote.length > 0) {
-            const mergedSubs = mergeByKey(this.getSubmissions(), remote, (s) => s.id);
-            mergedSubs.sort((a, b) => (b.submittedAt || '').localeCompare(a.submittedAt || ''));
-            safeSet(KEYS.SUBMISSIONS, mergedSubs);
-            notify();
-          }
-        }, () => {})
+        onSnapshot(
+          collection(db, 'grades'),
+          (snap) => {
+            const remote = snap.docs.map((d) => d.data() as StudentGrade);
+            if (remote.length > 0) {
+              safeSet(KEYS.GRADES, mergeGradesSmart(this.getGrades(), remote));
+              notify();
+            }
+          },
+          handleSnapshotError
+        )
       );
       unsubs.push(
-        onSnapshot(collection(db, 'questions'), (snap) => {
-          const remote = snap.docs.map((d) => d.data() as QuestionItem);
-          if (remote.length > 0) {
-            const mergedQ = mergeByKey(this.getQuestions(), remote, (q) => String(q.id));
-            mergedQ.sort((a, b) => a.order - b.order);
-            safeSet(KEYS.QUESTIONS, mergedQ);
-            notify();
-          }
-        }, () => {})
+        onSnapshot(
+          collection(db, 'submissions'),
+          (snap) => {
+            const remote = snap.docs.map((d) => d.data() as StudentSubmission);
+            if (remote.length > 0) {
+              const mergedSubs = mergeByKey(this.getSubmissions(), remote, (s) => s.id);
+              mergedSubs.sort((a, b) => (b.submittedAt || '').localeCompare(a.submittedAt || ''));
+              safeSet(KEYS.SUBMISSIONS, mergedSubs);
+              notify();
+            }
+          },
+          handleSnapshotError
+        )
+      );
+      unsubs.push(
+        onSnapshot(
+          collection(db, 'questions'),
+          (snap) => {
+            const remote = snap.docs.map((d) => d.data() as QuestionItem);
+            if (remote.length > 0) {
+              const mergedQ = mergeByKey(this.getQuestions(), remote, (q) => String(q.id));
+              mergedQ.sort((a, b) => a.order - b.order);
+              safeSet(KEYS.QUESTIONS, mergedQ);
+              notify();
+            }
+          },
+          () => {}
+        )
       );
     } catch (err) {
       console.warn('Listener real-time Firestore dilewati:', err);

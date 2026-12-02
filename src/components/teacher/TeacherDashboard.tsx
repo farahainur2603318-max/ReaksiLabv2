@@ -13,7 +13,7 @@ import type {
   GradingWeightConfig,
   StudentLearningProgress,
 } from '../../types';
-import { teacherStorageService } from '../../services/teacherStorageService';
+import { teacherStorageService, type FirestoreSyncStatus } from '../../services/teacherStorageService';
 import {
   getStoredTeacherSession,
   verifyTeacherSessionWithBackend,
@@ -72,6 +72,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const [progressList, setProgressList] = useState<StudentLearningProgress[]>(() =>
     teacherStorageService.getAllProgress()
   );
+  const [syncStatus, setSyncStatus] = useState<FirestoreSyncStatus>(() =>
+    teacherStorageService.getSyncStatus()
+  );
 
   const refreshData = useCallback(() => {
     setStudents(teacherStorageService.getStudents());
@@ -80,6 +83,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     setQuestions(teacherStorageService.getQuestions());
     setSubmissions(teacherStorageService.getSubmissions());
     setProgressList(teacherStorageService.getAllProgress());
+    setSyncStatus(teacherStorageService.getSyncStatus());
   }, []);
 
   const handleSyncDatabase = useCallback(async () => {
@@ -130,20 +134,30 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       });
     }
     const onDataUpdated = () => refreshData();
+    const onSyncStatusUpdated = () => setSyncStatus(teacherStorageService.getSyncStatus());
     const onStorageSync = (e: StorageEvent) => {
       if (e.key && e.key.startsWith('reaksilab_')) {
         refreshData();
       }
     };
+    const onOnlineReconnect = () => {
+      if (currentUser?.role === 'guru' && sessionCheckStatus === 'verified') {
+        void handleSyncDatabase();
+      }
+    };
     window.addEventListener('reaksilab-data-updated', onDataUpdated);
+    window.addEventListener('reaksilab-sync-status', onSyncStatusUpdated);
     window.addEventListener('storage', onStorageSync);
+    window.addEventListener('online', onOnlineReconnect);
     return () => {
       active = false;
       unsubscribeRealtime();
       window.removeEventListener('reaksilab-data-updated', onDataUpdated);
+      window.removeEventListener('reaksilab-sync-status', onSyncStatusUpdated);
       window.removeEventListener('storage', onStorageSync);
+      window.removeEventListener('online', onOnlineReconnect);
     };
-  }, [currentUser?.role, sessionCheckStatus, refreshData]);
+  }, [currentUser?.role, sessionCheckStatus, refreshData, handleSyncDatabase]);
 
   // Handlers untuk Siswa
   const handleSaveStudent = (student: StudentItem) => {
@@ -343,6 +357,39 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           </div>
 
           <div className="sidebar-action-buttons">
+            <div
+              style={{
+                fontSize: '0.74rem',
+                fontWeight: 700,
+                padding: '0.45rem 0.65rem',
+                borderRadius: '8px',
+                backgroundColor:
+                  syncStatus.state === 'error'
+                    ? '#fef2f2'
+                    : syncStatus.state === 'synced'
+                    ? '#ecfdf5'
+                    : '#eff6ff',
+                color:
+                  syncStatus.state === 'error'
+                    ? '#b91c1c'
+                    : syncStatus.state === 'synced'
+                    ? '#047857'
+                    : '#1d4ed8',
+                border:
+                  syncStatus.state === 'error'
+                    ? '1px solid #fecaca'
+                    : syncStatus.state === 'synced'
+                    ? '1px solid #a7f3d0'
+                    : '1px solid #bfdbfe',
+              }}
+              title={syncStatus.errorMessage || 'Status koneksi database Cloud Firestore'}
+            >
+              {syncStatus.state === 'error'
+                ? `🔴 Cloud Sync: ${syncStatus.errorCode || 'Gagal'}`
+                : syncStatus.state === 'syncing'
+                ? '⏳ Menyinkronkan Cloud...'
+                : `🟢 Cloud Tersinkron${syncStatus.lastSyncedAt ? ` (${syncStatus.lastSyncedAt.slice(11)})` : ''}`}
+            </div>
             <button
               type="button"
               className="btn-sidebar-reset"
@@ -407,6 +454,34 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         </header>
 
         <div className="teacher-content-container">
+          {syncStatus.state === 'error' && (
+            <div
+              className="auth-feedback-banner feedback-error"
+              role="alert"
+              style={{ marginBottom: '1rem', justifyContent: 'space-between', alignItems: 'center' }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <span className="feedback-icon" aria-hidden="true">⚠️</span>
+                <span className="feedback-text">
+                  <strong>Sinkronisasi Cloud Firestore Terhambat:</strong>{' '}
+                  {syncStatus.errorMessage}
+                  {syncStatus.pendingCount > 0
+                    ? ` (${syncStatus.pendingCount} data menunggu antrean unggah).`
+                    : ''}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn-empty-reset"
+                onClick={() => void handleSyncDatabase()}
+                disabled={isSyncing}
+                style={{ flexShrink: 0 }}
+              >
+                🔄 Coba Ulang
+              </button>
+            </div>
+          )}
+
           {activeTab === 'students' && (
             <StudentManagerTab
               students={students}

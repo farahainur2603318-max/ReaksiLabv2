@@ -158,13 +158,20 @@ export const App: React.FC = () => {
         refreshStudentProgress();
       }
     };
+    const onOnlineReconnect = () => {
+      void teacherStorageService.flushPendingWrites().then(() => {
+        void teacherStorageService.syncAllFromFirestore().then(refreshStudentProgress);
+      });
+    };
     window.addEventListener('reaksilab-data-updated', refreshStudentProgress);
     window.addEventListener('storage', onStorageSync);
+    window.addEventListener('online', onOnlineReconnect);
 
     return () => {
       unsubscribeRealtime();
       window.removeEventListener('reaksilab-data-updated', refreshStudentProgress);
       window.removeEventListener('storage', onStorageSync);
+      window.removeEventListener('online', onOnlineReconnect);
     };
   }, [currentUser]);
 
@@ -252,6 +259,10 @@ export const App: React.FC = () => {
 
       saveTabUserProfile(profile);
       void persistUserAccountMeta(profile);
+      void teacherStorageService.flushPendingWrites().then(() => {
+        void teacherStorageService.flushUserRecordsToFirestore(profile);
+        void teacherStorageService.syncAllFromFirestore();
+      });
     });
 
     return () => {

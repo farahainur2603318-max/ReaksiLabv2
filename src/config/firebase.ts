@@ -20,6 +20,7 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore,
+  initializeFirestore,
   doc,
   getDoc,
   setDoc,
@@ -63,11 +64,29 @@ export const ensureSessionPersistence = async (): Promise<void> => {
   await persistencePromise;
 };
 
+export const waitForFirebaseAuthReady = async (): Promise<User | null> => {
+  if (!authInstance || !isInitialized) return null;
+  try {
+    if (typeof authInstance.authStateReady === 'function') {
+      await authInstance.authStateReady();
+    }
+    return authInstance.currentUser;
+  } catch {
+    return authInstance.currentUser;
+  }
+};
+
 try {
   if (firebaseConfig.apiKey && firebaseConfig.apiKey.length > 10) {
     appInstance = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
     authInstance = getAuth(appInstance);
-    dbInstance = getFirestore(appInstance);
+    try {
+      dbInstance = initializeFirestore(appInstance, {
+        experimentalAutoDetectLongPolling: true,
+      });
+    } catch {
+      dbInstance = getFirestore(appInstance);
+    }
     isInitialized = true;
     void ensureSessionPersistence();
   } else {
@@ -307,6 +326,8 @@ export const saveStudentIdentityProfile = async (profile: UserProfile): Promise<
 
   if (finalized.uid && dbInstance && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
     try {
+      firestoreUnavailableUntil = 0;
+      await waitForFirebaseAuthReady();
       await withTimeout(
         setDoc(
           doc(dbInstance, 'users', finalized.uid),
@@ -320,11 +341,10 @@ export const saveStudentIdentityProfile = async (profile: UserProfile): Promise<
           },
           { merge: true }
         ),
-        FIRESTORE_META_TIMEOUT_MS,
+        4500,
         'Firestore save student identity'
       );
     } catch (err) {
-      firestoreUnavailableUntil = Date.now() + FIRESTORE_BACKOFF_MS;
       console.warn('Firestore save identity fallback lokal:', err);
     }
   }
