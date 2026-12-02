@@ -58,7 +58,7 @@ export const Chapter5: React.FC<Chapter5Props> = ({
 
   const handleSubmitEvaluation = () => {
     setSubmitted(true);
-    if (currentUser?.isLoggedIn) {
+    if (currentUser?.isLoggedIn && currentUser.role === 'siswa') {
       const letters = ['A', 'B', 'C', 'D'];
       const mappedQuestions: QuestionItem[] = BAB_5_EVAL_QUIZ.map((q, idx) => {
         const correctIdx = q.options.findIndex((o) => o.id === q.correctOptionId);

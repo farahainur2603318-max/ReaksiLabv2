@@ -8,7 +8,7 @@
  * - Forget Password (pemulihan kata sandi interaktif)
  * - Visual Laju Reaksi Interaktif (tumbukan efektif partikel, kurva laju, gelas reaksi, dan faktor penentu)
  */
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import type { UserProfile } from '../../types';
 import {
   signInWithGoogle,
@@ -24,101 +24,197 @@ interface AuthPageProps {
 
 type AuthMode = 'login' | 'register' | 'forgot';
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const FULLNAME_PATTERN = /^[a-zA-Z\u00C0-\u024F\s.'-]{3,80}$/;
+
 export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
   const [authMode, setAuthMode] = useState<AuthMode>('login');
+  const [loginRole, setLoginRole] = useState<'siswa' | 'guru'>('siswa');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [teacherPassword, setTeacherPassword] = useState('');
+  const [showTeacherPassword, setShowTeacherPassword] = useState(false);
   const [fullName, setFullName] = useState('');
-  const [role, setRole] = useState<'siswa' | 'guru'>('siswa');
   const [kelas, setKelas] = useState<string>('XI MIPA 1');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
+  const [lockoutSeconds, setLockoutSeconds] = useState(0);
   const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  // Penanganan Masuk dengan Akun Google Sungguhan
-  const handleGoogleAuth = async () => {
+  useEffect(() => {
+    if (lockoutSeconds <= 0) return;
+    const timer = setInterval(() => {
+      setLockoutSeconds((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [lockoutSeconds]);
+
+  const applyAuthError = (err: unknown) => {
+    const firebaseError = err as {
+      code?: string;
+      message?: string;
+      locked?: boolean;
+      retryAfterSeconds?: number;
+    };
+    if (firebaseError?.locked && typeof firebaseError.retryAfterSeconds === 'number') {
+      setLockoutSeconds(firebaseError.retryAfterSeconds);
+    }
+    const friendlyMsg = getFirebaseAuthErrorMessage(
+      firebaseError?.code || '',
+      firebaseError?.message
+    );
+    setFeedbackMessage({ type: 'error', text: friendlyMsg });
+  };
+
+  // Penanganan Masuk dengan Akun Google (Siswa atau Guru)
+  const handleGoogleAuth = async (targetRole: 'siswa' | 'guru' = loginRole) => {
     if (isLoading) return;
+    if (targetRole === 'guru') {
+      if (lockoutSeconds > 0) {
+        setFeedbackMessage({
+          type: 'error',
+          text: `Akses Guru masih dikunci sementara. Tunggu ${lockoutSeconds} detik lagi.`,
+        });
+        return;
+      }
+      if (!teacherPassword.trim()) {
+        setFeedbackMessage({
+          type: 'error',
+          text: 'Masukkan Sandi Khusus Panel Guru terlebih dahulu sebelum masuk sebagai Guru.',
+        });
+        return;
+      }
+    }
+
     setIsLoading(true);
     setFeedbackMessage(null);
 
     try {
-      const googleUser = await signInWithGoogle();
+      const googleUser = await signInWithGoogle(
+        targetRole,
+        targetRole === 'guru' ? teacherPassword : ''
+      );
+      setTeacherPassword('');
       setIsLoading(false);
       onLoginSuccess(googleUser);
     } catch (err: unknown) {
       console.error('Firebase Google Sign-In Error:', err);
-      const firebaseError = err as { code?: string; message?: string };
-      const friendlyMsg = getFirebaseAuthErrorMessage(
-        firebaseError?.code || '',
-        firebaseError?.message
-      );
-      setFeedbackMessage({ type: 'error', text: friendlyMsg });
+      applyAuthError(err);
       setIsLoading(false);
     }
   };
 
-  // Penanganan Masuk Email & Password Sungguhan
+  // Penanganan Masuk Email & Password (Siswa atau Guru)
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isLoading) return;
-    if (!email || !password) {
-      setFeedbackMessage({ type: 'error', text: 'Silakan isi email dan kata sandi Anda.' });
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (!EMAIL_PATTERN.test(cleanEmail)) {
+      setFeedbackMessage({ type: 'error', text: 'Masukkan alamat email yang valid.' });
       return;
+    }
+    if (!password) {
+      setFeedbackMessage({ type: 'error', text: 'Silakan isi kata sandi akun Anda.' });
+      return;
+    }
+    if (loginRole === 'guru') {
+      if (lockoutSeconds > 0) {
+        setFeedbackMessage({
+          type: 'error',
+          text: `Akses Guru masih dikunci sementara. Tunggu ${lockoutSeconds} detik lagi.`,
+        });
+        return;
+      }
+      if (!teacherPassword.trim()) {
+        setFeedbackMessage({
+          type: 'error',
+          text: 'Sandi khusus Panel Guru wajib diisi untuk memulai sesi sebagai Guru.',
+        });
+        return;
+      }
     }
 
     setIsLoading(true);
     setFeedbackMessage(null);
 
     try {
-      const user = await signInWithEmail(email.trim(), password);
+      const user = await signInWithEmail(
+        cleanEmail,
+        password,
+        loginRole,
+        loginRole === 'guru' ? teacherPassword : ''
+      );
+      setTeacherPassword('');
       setIsLoading(false);
       onLoginSuccess(user);
     } catch (err: unknown) {
       console.error('Firebase Email Sign-In Error:', err);
-      const firebaseError = err as { code?: string; message?: string };
-      const friendlyMsg = getFirebaseAuthErrorMessage(
-        firebaseError?.code || '',
-        firebaseError?.message
-      );
-      setFeedbackMessage({ type: 'error', text: friendlyMsg });
+      applyAuthError(err);
       setIsLoading(false);
     }
   };
 
-  // Penanganan Registrasi Akun Baru Sungguhan
+  // Penanganan Registrasi Akun Baru (akun tunggal untuk akses Siswa & Guru, cegah duplikasi)
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isLoading) return;
-    if (!fullName || !email || !password || !confirmPassword) {
+
+    const cleanName = fullName.trim();
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (!cleanName || !cleanEmail || !password || !confirmPassword) {
       setFeedbackMessage({ type: 'error', text: 'Semua kolom pendaftaran wajib diisi.' });
       return;
     }
-    if (password !== confirmPassword) {
-      setFeedbackMessage({ type: 'error', text: 'Konfirmasi kata sandi tidak cocok.' });
+    if (!FULLNAME_PATTERN.test(cleanName)) {
+      setFeedbackMessage({
+        type: 'error',
+        text: 'Nama lengkap minimal 3 huruf dan hanya boleh menggunakan huruf, spasi, titik, atau tanda hubung.',
+      });
+      return;
+    }
+    if (!EMAIL_PATTERN.test(cleanEmail)) {
+      setFeedbackMessage({ type: 'error', text: 'Format alamat email tidak valid.' });
       return;
     }
     if (password.length < 6) {
       setFeedbackMessage({ type: 'error', text: 'Kata sandi minimal 6 karakter demi keamanan.' });
       return;
     }
+    if (password !== password.trim()) {
+      setFeedbackMessage({
+        type: 'error',
+        text: 'Kata sandi tidak boleh diawali atau diakhiri spasi.',
+      });
+      return;
+    }
+    if (password !== confirmPassword) {
+      setFeedbackMessage({ type: 'error', text: 'Konfirmasi kata sandi tidak cocok.' });
+      return;
+    }
 
     setIsLoading(true);
     setFeedbackMessage(null);
 
     try {
-      const newUser = await registerWithEmail(email.trim(), password, fullName.trim(), role, kelas);
+      const newUser = await registerWithEmail(cleanEmail, password, cleanName, kelas);
+      setTeacherPassword('');
       setIsLoading(false);
       onLoginSuccess(newUser);
     } catch (err: unknown) {
       console.error('Firebase Register Error:', err);
       const firebaseError = err as { code?: string; message?: string };
-      const friendlyMsg = getFirebaseAuthErrorMessage(
-        firebaseError?.code || '',
-        firebaseError?.message
-      );
-      setFeedbackMessage({ type: 'error', text: friendlyMsg });
+      if (firebaseError?.code === 'auth/email-already-in-use') {
+        setFeedbackMessage({
+          type: 'error',
+          text: 'Alamat email ini sudah terdaftar. Gunakan opsi Masuk sebagai Siswa atau Guru dengan akun tersebut tanpa membuat akun baru.',
+        });
+      } else {
+        applyAuthError(err);
+      }
       setIsLoading(false);
     }
   };
@@ -239,17 +335,93 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
               <div className="auth-pane-intro">
                 <h2 className="auth-pane-title">Selamat Datang Kembali</h2>
                 <p className="auth-pane-desc">
-                  Masuk untuk melanjutkan eksplorasi laju reaksi dan eksperimen virtual Anda.
+                  Pilih akses masuk sebagai Siswa atau Guru menggunakan akun terdaftar Anda.
                 </p>
               </div>
+
+              {/* Pilihan Akses Masuk: Siswa atau Guru (Tanpa Opsi Tamu) */}
+              <div className="form-group auth-login-role-group">
+                <label className="field-label">Masuk Sebagai</label>
+                <div className="role-selector-pills" role="radiogroup" aria-label="Pilih peran masuk">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={loginRole === 'siswa'}
+                    className={`role-pill ${loginRole === 'siswa' ? 'selected' : ''}`}
+                    onClick={() => {
+                      setLoginRole('siswa');
+                      setTeacherPassword('');
+                      setFeedbackMessage(null);
+                    }}
+                  >
+                    <span className="role-emoji" aria-hidden="true">🧑‍🔬</span>
+                    <span>Masuk sebagai Siswa</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={loginRole === 'guru'}
+                    className={`role-pill ${loginRole === 'guru' ? 'selected' : ''}`}
+                    onClick={() => {
+                      setLoginRole('guru');
+                      setFeedbackMessage(null);
+                    }}
+                  >
+                    <span className="role-emoji" aria-hidden="true">👨‍🏫</span>
+                    <span>Masuk sebagai Guru</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Sandi Khusus Panel Guru (Wajib Setiap Memulai Sesi Guru) */}
+              {loginRole === 'guru' && (
+                <div className="teacher-gate-inline-box animate-fade-in">
+                  <div className="label-with-action">
+                    <label htmlFor="login-teacher-password" className="field-label">
+                      Sandi Khusus Panel Guru
+                    </label>
+                    <span className="teacher-gate-badge">Verifikasi Backend</span>
+                  </div>
+                  <div className="input-wrap">
+                    <span className="input-icon" aria-hidden="true">🔑</span>
+                    <input
+                      id="login-teacher-password"
+                      type={showTeacherPassword ? 'text' : 'password'}
+                      value={teacherPassword}
+                      onChange={(e) => setTeacherPassword(e.target.value)}
+                      placeholder="Masukkan sandi khusus akses guru"
+                      className="auth-input"
+                      autoComplete="off"
+                      disabled={lockoutSeconds > 0}
+                    />
+                    <button
+                      type="button"
+                      className="btn-toggle-pw"
+                      onClick={() => setShowTeacherPassword(!showTeacherPassword)}
+                      aria-label={showTeacherPassword ? 'Sembunyikan sandi guru' : 'Tampilkan sandi guru'}
+                    >
+                      {showTeacherPassword ? '🙈' : '👁️'}
+                    </button>
+                  </div>
+                  <p className="field-helper-note">
+                    {lockoutSeconds > 0
+                      ? `Terlalu banyak percobaan salah. Coba kembali dalam ${lockoutSeconds} detik.`
+                      : 'Sandi diverifikasi server setiap kali Anda memulai sesi Guru. Email yang sama tetap menjaga seluruh data Anda.'}
+                  </p>
+                </div>
+              )}
 
               {/* Tombol Masuk Cepat dengan Akun Google */}
               <button
                 type="button"
                 className="btn-google-auth"
-                onClick={handleGoogleAuth}
-                disabled={isLoading}
-                aria-label="Masuk langsung dengan Akun Google"
+                onClick={() => void handleGoogleAuth(loginRole)}
+                disabled={isLoading || (loginRole === 'guru' && lockoutSeconds > 0)}
+                aria-label={
+                  loginRole === 'guru'
+                    ? 'Masuk sebagai Guru dengan Akun Google'
+                    : 'Masuk sebagai Siswa dengan Akun Google'
+                }
               >
                 <svg className="google-icon-svg" viewBox="0 0 24 24" aria-hidden="true">
                   <path
@@ -270,7 +442,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                   />
                 </svg>
                 <span className="btn-google-text">
-                  {isLoading ? 'Menghubungkan...' : 'Masuk Langsung dengan Google'}
+                  {isLoading
+                    ? 'Menghubungkan...'
+                    : loginRole === 'guru'
+                    ? 'Masuk sebagai Guru dengan Google'
+                    : 'Masuk sebagai Siswa dengan Google'}
                 </span>
               </button>
 
@@ -293,7 +469,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="contoh: siswa@sekolah.sch.id"
+                      placeholder="contoh: pengguna@sekolah.sch.id"
                       className="auth-input"
                       required
                     />
@@ -303,7 +479,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                 <div className="form-group">
                   <div className="label-with-action">
                     <label htmlFor="login-password" className="field-label">
-                      Kata Sandi
+                      Kata Sandi Akun
                     </label>
                     <button
                       type="button"
@@ -311,6 +487,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                       onClick={() => {
                         setAuthMode('forgot');
                         setFeedbackMessage(null);
+                        setTeacherPassword('');
                       }}
                     >
                       Lupa Kata Sandi?
@@ -352,12 +529,33 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                 <button
                   type="submit"
                   className="btn-auth-submit btn-primary-submit"
-                  disabled={isLoading}
+                  disabled={isLoading || (loginRole === 'guru' && lockoutSeconds > 0)}
                 >
-                  <span>{isLoading ? 'Sedang Memproses...' : 'Masuk ke ReaksiLab XI'}</span>
+                  <span>
+                    {isLoading
+                      ? 'Sedang Memproses...'
+                      : loginRole === 'guru'
+                      ? 'Masuk sebagai Guru'
+                      : 'Masuk sebagai Siswa'}
+                  </span>
                   <span className="btn-arrow" aria-hidden="true">→</span>
                 </button>
               </form>
+
+              <div className="auth-switch-prompt">
+                <span>Belum memiliki akun?</span>
+                <button
+                  type="button"
+                  className="btn-auth-switch-link"
+                  onClick={() => {
+                    setAuthMode('register');
+                    setFeedbackMessage(null);
+                    setTeacherPassword('');
+                  }}
+                >
+                  Daftar sekarang
+                </button>
+              </div>
             </div>
           )}
 
@@ -365,9 +563,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
           {authMode === 'register' && (
             <div className="auth-pane animate-fade-in">
               <div className="auth-pane-intro">
-                <h2 className="auth-pane-title">Daftar Akun Belajar</h2>
+                <h2 className="auth-pane-title">Daftar Akun Baru</h2>
                 <p className="auth-pane-desc">
-                  Mulai pengalaman belajar kimia interaktif dengan profil siswa atau guru.
+                  Satu akun terdaftar dapat digunakan untuk masuk sebagai Siswa maupun Guru tanpa duplikasi.
                 </p>
               </div>
 
@@ -375,7 +573,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
               <button
                 type="button"
                 className="btn-google-auth"
-                onClick={handleGoogleAuth}
+                onClick={() => void handleGoogleAuth('siswa')}
                 disabled={isLoading}
                 aria-label="Daftar cepat dengan Akun Google"
               >
@@ -404,7 +602,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
 
               <div className="auth-divider">
                 <span className="divider-line" />
-                <span className="divider-label">atau lengkapi formulir</span>
+                <span className="divider-label">atau lengkapi formulir pendaftaran</span>
                 <span className="divider-line" />
               </div>
 
@@ -430,7 +628,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
 
                 <div className="form-group">
                   <label htmlFor="reg-email" className="field-label">
-                    Alamat Email
+                    Email
                   </label>
                   <div className="input-wrap">
                     <span className="input-icon" aria-hidden="true">✉️</span>
@@ -446,51 +644,26 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                   </div>
                 </div>
 
-                {/* Pemilihan Peran */}
                 <div className="form-group">
-                  <label className="field-label">Peran Pengguna</label>
-                  <div className="role-selector-pills">
-                    <button
-                      type="button"
-                      className={`role-pill ${role === 'siswa' ? 'selected' : ''}`}
-                      onClick={() => setRole('siswa')}
+                  <label htmlFor="reg-kelas" className="field-label">
+                    Kelas / Rombongan Belajar
+                  </label>
+                  <div className="input-wrap">
+                    <span className="input-icon" aria-hidden="true">🏫</span>
+                    <select
+                      id="reg-kelas"
+                      value={kelas}
+                      onChange={(e) => setKelas(e.target.value)}
+                      className="auth-input"
                     >
-                      <span className="role-emoji" aria-hidden="true">🧑‍🔬</span>
-                      <span>Siswa SMA Kelas XI</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={`role-pill ${role === 'guru' ? 'selected' : ''}`}
-                      onClick={() => setRole('guru')}
-                    >
-                      <span className="role-emoji" aria-hidden="true">👨‍🏫</span>
-                      <span>Guru Kimia</span>
-                    </button>
+                      <option value="XI MIPA 1">XI MIPA 1</option>
+                      <option value="XI MIPA 2">XI MIPA 2</option>
+                      <option value="XI MIPA 3">XI MIPA 3</option>
+                      <option value="XI MIPA 4">XI MIPA 4</option>
+                      <option value="XI MIPA 5">XI MIPA 5</option>
+                    </select>
                   </div>
                 </div>
-
-                {role === 'siswa' && (
-                  <div className="form-group">
-                    <label htmlFor="reg-kelas" className="field-label">
-                      Kelas / Rombongan Belajar
-                    </label>
-                    <div className="input-wrap">
-                      <span className="input-icon" aria-hidden="true">🏫</span>
-                      <select
-                        id="reg-kelas"
-                        value={kelas}
-                        onChange={(e) => setKelas(e.target.value)}
-                        className="auth-input"
-                      >
-                        <option value="XI MIPA 1">XI MIPA 1</option>
-                        <option value="XI MIPA 2">XI MIPA 2</option>
-                        <option value="XI MIPA 3">XI MIPA 3</option>
-                        <option value="XI MIPA 4">XI MIPA 4</option>
-                        <option value="XI MIPA 5">XI MIPA 5</option>
-                      </select>
-                    </div>
-                  </div>
-                )}
 
                 <div className="form-group">
                   <label htmlFor="reg-password" className="field-label">
@@ -507,12 +680,20 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                       className="auth-input"
                       required
                     />
+                    <button
+                      type="button"
+                      className="btn-toggle-pw"
+                      onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                    >
+                      {showPassword ? '🙈' : '👁️'}
+                    </button>
                   </div>
                 </div>
 
                 <div className="form-group">
                   <label htmlFor="reg-confirm-password" className="field-label">
-                    Ulangi Kata Sandi
+                    Konfirmasi Kata Sandi
                   </label>
                   <div className="input-wrap">
                     <span className="input-icon" aria-hidden="true">🛡️</span>
@@ -537,6 +718,20 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
                   <span className="btn-arrow" aria-hidden="true">→</span>
                 </button>
               </form>
+
+              <div className="auth-switch-prompt">
+                <span>Sudah memiliki akun?</span>
+                <button
+                  type="button"
+                  className="btn-auth-switch-link"
+                  onClick={() => {
+                    setAuthMode('login');
+                    setFeedbackMessage(null);
+                  }}
+                >
+                  Masuk sekarang
+                </button>
+              </div>
             </div>
           )}
 

@@ -14,7 +14,10 @@ import {
   getPendingRegistrationMeta,
   persistUserAccountMeta,
   logoutFromFirebase,
+  isTeacherAuthVerificationPending,
+  resolveActiveSessionRole,
 } from './config/firebase';
+import { getStoredTeacherSession, clearTeacherSession } from './services/teacherAuthService';
 import { teacherStorageService } from './services/teacherStorageService';
 import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
@@ -36,6 +39,11 @@ function loadValidStoredUser(): UserProfile | null {
     if (!saved) return null;
     const parsed = JSON.parse(saved) as Partial<UserProfile>;
     if (!parsed || !parsed.isLoggedIn || (parsed.role !== 'siswa' && parsed.role !== 'guru')) {
+      localStorage.removeItem('reaksilab_user_profile');
+      return null;
+    }
+    if (parsed.role === 'guru' && !getStoredTeacherSession(parsed.uid)) {
+      // Sesi guru baru wajib melalui verifikasi sandi khusus via backend
       localStorage.removeItem('reaksilab_user_profile');
       return null;
     }
@@ -73,14 +81,13 @@ export const App: React.FC = () => {
   useEffect(() => {
     let isActive = true;
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!isActive || isLoggingOutRef.current) return;
+      if (!isActive || isLoggingOutRef.current || isTeacherAuthVerificationPending()) return;
       if (!firebaseUser) return;
 
       const pendingMeta = getPendingRegistrationMeta(firebaseUser.email);
       const storedMeta = pendingMeta ? null : await fetchStoredAccountMeta(firebaseUser.uid);
-      if (!isActive || isLoggingOutRef.current) return;
+      if (!isActive || isLoggingOutRef.current || isTeacherAuthVerificationPending()) return;
 
-      let fallbackRole: 'siswa' | 'guru' = 'siswa';
       let fallbackKelas = 'XI MIPA 1';
       let fallbackName: string | undefined;
       try {
@@ -88,7 +95,6 @@ export const App: React.FC = () => {
         if (saved) {
           const parsed = JSON.parse(saved) as Partial<UserProfile>;
           if (parsed.uid === firebaseUser.uid) {
-            if (parsed.role === 'guru') fallbackRole = 'guru';
             if (parsed.kelas) fallbackKelas = parsed.kelas;
             if (parsed.name) fallbackName = parsed.name;
           }
@@ -97,7 +103,10 @@ export const App: React.FC = () => {
         // ignore storage errors
       }
 
-      const resolvedRole = pendingMeta?.role || storedMeta?.role || fallbackRole;
+      // Peran guru hanya berlaku jika sesi backend guru terverifikasi aktif di sessionStorage
+      const resolvedRole: 'siswa' | 'guru' = pendingMeta?.role
+        ? pendingMeta.role
+        : resolveActiveSessionRole(firebaseUser.uid);
       const resolvedKelas = pendingMeta?.kelas || storedMeta?.kelas || fallbackKelas;
       const resolvedMethod: 'google' | 'email' = firebaseUser.providerData.some(
         (p) => p.providerId === 'google.com'
@@ -147,7 +156,11 @@ export const App: React.FC = () => {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    if (view === 'teacherdashboard' && currentUser?.role !== 'guru') {
+    if (
+      view === 'teacherdashboard' &&
+      (currentUser?.role !== 'guru' || !getStoredTeacherSession(currentUser.uid))
+    ) {
+      clearTeacherSession();
       setCurrentView('home');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
@@ -305,6 +318,11 @@ export const App: React.FC = () => {
             <TeacherDashboard
               currentUser={currentUser}
               onBackToHome={() => handleNavigate('home')}
+              onRevokeTeacherAccess={() => {
+                clearTeacherSession();
+                setCurrentUser((prev) => (prev ? { ...prev, role: 'siswa' } : null));
+                setCurrentView('home');
+              }}
             />
           </div>
         )}

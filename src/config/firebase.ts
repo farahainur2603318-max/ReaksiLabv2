@@ -24,6 +24,11 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import type { UserProfile } from '../types';
+import {
+  verifyTeacherPasswordWithBackend,
+  clearTeacherSession,
+  getStoredTeacherSession,
+} from '../services/teacherAuthService';
 
 const cleanEnv = (val?: string): string => {
   if (!val) return '';
@@ -75,12 +80,16 @@ const FIRESTORE_BACKOFF_MS = 60_000;
 let firestoreUnavailableUntil = 0;
 
 interface StoredAccountMeta {
-  role: 'siswa' | 'guru';
+  role?: 'siswa' | 'guru';
   kelas?: string;
   name?: string;
+  email?: string;
 }
 
 const pendingAccountMetaByEmail = new Map<string, StoredAccountMeta>();
+let pendingTeacherAuthCount = 0;
+
+export const isTeacherAuthVerificationPending = (): boolean => pendingTeacherAuthCount > 0;
 
 export const setPendingRegistrationMeta = (email: string, meta: StoredAccountMeta): void => {
   const key = email.trim().toLowerCase();
@@ -97,6 +106,15 @@ export const getPendingRegistrationMeta = (email?: string | null): StoredAccount
 export const clearPendingRegistrationMeta = (email?: string | null): void => {
   if (!email) return;
   pendingAccountMetaByEmail.delete(email.trim().toLowerCase());
+};
+
+export const hasLocalRegisteredEmail = (email: string): boolean => {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return false;
+  const registry = readLocalAccountRegistry();
+  return Object.values(registry).some(
+    (entry) => entry.email && entry.email.trim().toLowerCase() === normalized
+  );
 };
 
 async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
@@ -146,7 +164,7 @@ export const formatFirebaseUser = (
     name: user.displayName || user.email?.split('@')[0] || 'Pengguna ReaksiLab',
     email: user.email || '',
     role,
-    kelas: role === 'siswa' ? kelas : undefined,
+    kelas,
     avatar: isGoogle ? '🧪' : role === 'guru' ? '👨‍🏫' : '🧑‍🔬',
     photoURL: user.photoURL || undefined,
     isLoggedIn: true,
@@ -155,7 +173,7 @@ export const formatFirebaseUser = (
 };
 
 /**
- * Mengambil role & kelas akun dari cache lokal atau Firestore (dengan timeout singkat agar login tidak macet).
+ * Mengambil metadata identitas & kelas akun dari cache lokal atau Firestore (dengan timeout singkat agar login tidak macet).
  */
 export const fetchStoredAccountMeta = async (
   uid: string
@@ -175,12 +193,11 @@ export const fetchStoredAccountMeta = async (
       'Firestore read user meta'
     );
     if (snap.exists()) {
-      const data = snap.data() as { role?: string; kelas?: string; name?: string };
-      const resolvedRole: 'siswa' | 'guru' = data.role === 'guru' ? 'guru' : 'siswa';
+      const data = snap.data() as { kelas?: string; name?: string; email?: string };
       const meta: StoredAccountMeta = {
-        role: resolvedRole,
-        kelas: data.kelas || 'XI MIPA 1',
-        name: data.name,
+        kelas: data.kelas || localMeta?.kelas || 'XI MIPA 1',
+        name: data.name || localMeta?.name,
+        email: data.email || localMeta?.email,
       };
       writeLocalAccountRegistry(uid, meta);
       return meta;
@@ -194,14 +211,19 @@ export const fetchStoredAccountMeta = async (
 };
 
 /**
- * Menyimpan profil akun terdaftar secara sinkron ke cache lokal dan sinkronisasi latar belakang ke Firestore.
+ * Menyimpan identitas akun terdaftar secara sinkron ke cache lokal dan sinkronisasi latar belakang ke Firestore.
+ * Tidak menyimpan hak akses guru permanen agar sesi guru selalu melalui verifikasi backend.
  */
 export const persistUserAccountMeta = async (profile: UserProfile): Promise<void> => {
   if (!profile.uid) return;
+  const existing = readLocalAccountRegistry()[profile.uid];
+  const preservedKelas = profile.kelas || existing?.kelas || 'XI MIPA 1';
+  const preservedName = profile.name || existing?.name || 'Pengguna ReaksiLab';
+
   writeLocalAccountRegistry(profile.uid, {
-    role: profile.role,
-    kelas: profile.kelas,
-    name: profile.name,
+    kelas: preservedKelas,
+    name: preservedName,
+    email: profile.email || existing?.email,
   });
 
   if (!dbInstance || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
@@ -212,10 +234,10 @@ export const persistUserAccountMeta = async (profile: UserProfile): Promise<void
     doc(dbInstance, 'users', profile.uid),
     {
       uid: profile.uid,
-      name: profile.name,
+      name: preservedName,
       email: profile.email,
-      role: profile.role,
-      kelas: profile.kelas || null,
+      kelas: preservedKelas,
+      lastSessionMode: profile.role,
       loginMethod: profile.loginMethod || 'email',
       lastLoginAt: new Date().toISOString(),
     },
@@ -264,6 +286,10 @@ export const getFirebaseAuthErrorMessage = (errorCode: string, fallbackMessage?:
       return 'Penyimpanan browser diblokir sehingga sesi login tidak dapat disimpan. Aktifkan cookies/storage browser Anda.';
     case 'auth/internal-error':
       return 'Terjadi kesalahan internal saat autentikasi. Periksa koneksi internet, izin pop-up browser, atau coba muat ulang halaman.';
+    case 'auth/teacher-password-required':
+    case 'auth/teacher-access-denied':
+    case 'auth/teacher-access-locked':
+      return fallbackMessage || 'Verifikasi sandi khusus Panel Guru gagal.';
     default: {
       const codeHint = errorCode ? ` (${errorCode})` : '';
       if (fallbackMessage && !fallbackMessage.includes('Firebase:')) {
@@ -274,59 +300,157 @@ export const getFirebaseAuthErrorMessage = (errorCode: string, fallbackMessage?:
   }
 };
 
+export const resolveActiveSessionRole = (uid: string): 'siswa' | 'guru' => {
+  return getStoredTeacherSession(uid) ? 'guru' : 'siswa';
+};
+
+async function verifyGuruAccessForUser(user: User, teacherPassword: string): Promise<void> {
+  const trimmedCode = teacherPassword.trim();
+  if (!trimmedCode) {
+    try {
+      if (authInstance) await signOut(authInstance);
+    } catch {
+      // ignore
+    }
+    throw {
+      code: 'auth/teacher-password-required',
+      message: 'Sandi khusus Panel Guru wajib diisi untuk memulai sesi sebagai Guru.',
+    };
+  }
+
+  const idToken = await user.getIdToken();
+  const verification = await verifyTeacherPasswordWithBackend(idToken, teacherPassword);
+  if (!verification.verified) {
+    clearTeacherSession();
+    try {
+      if (authInstance) await signOut(authInstance);
+    } catch {
+      // ignore
+    }
+    throw {
+      code: verification.locked ? 'auth/teacher-access-locked' : 'auth/teacher-access-denied',
+      message: verification.message,
+      locked: verification.locked,
+      remainingAttempts: verification.remainingAttempts,
+      retryAfterSeconds: verification.retryAfterSeconds,
+    };
+  }
+}
+
 /**
- * 1. Masuk dengan Akun Google
+ * 1. Masuk dengan Akun Google (mendukung peran Siswa atau Guru dengan verifikasi sandi backend)
  */
-export const signInWithGoogle = async (): Promise<UserProfile> => {
+export const signInWithGoogle = async (
+  requestedRole: 'siswa' | 'guru' = 'siswa',
+  teacherPassword = ''
+): Promise<UserProfile> => {
   if (!authInstance || !isInitialized) {
     throw { code: 'auth/invalid-api-key', message: 'Layanan Firebase belum siap.' };
   }
-  const result = await signInWithPopup(authInstance, googleProvider);
-  const stored = await fetchStoredAccountMeta(result.user.uid);
-  const role: 'siswa' | 'guru' = stored?.role || 'siswa';
-  const kelas = stored?.kelas || 'XI MIPA 1';
-  const profile = formatFirebaseUser(result.user, role, 'google', kelas);
-  void persistUserAccountMeta(profile);
-  return profile;
+  if (requestedRole === 'guru' && !teacherPassword.trim()) {
+    throw {
+      code: 'auth/teacher-password-required',
+      message: 'Silakan masukkan sandi khusus Panel Guru terlebih dahulu sebelum masuk sebagai Guru.',
+    };
+  }
+
+  if (requestedRole === 'guru') {
+    pendingTeacherAuthCount += 1;
+  }
+
+  try {
+    const result = await signInWithPopup(authInstance, googleProvider);
+    if (requestedRole === 'guru') {
+      await verifyGuruAccessForUser(result.user, teacherPassword);
+    } else {
+      clearTeacherSession();
+    }
+
+    const stored = await fetchStoredAccountMeta(result.user.uid);
+    const kelas = stored?.kelas || 'XI MIPA 1';
+    const baseProfile = formatFirebaseUser(result.user, requestedRole, 'google', kelas);
+    const profile: UserProfile = {
+      ...baseProfile,
+      name: result.user.displayName || stored?.name || baseProfile.name,
+    };
+    void persistUserAccountMeta(profile);
+    return profile;
+  } finally {
+    if (requestedRole === 'guru') {
+      pendingTeacherAuthCount = Math.max(0, pendingTeacherAuthCount - 1);
+    }
+  }
 };
 
 /**
- * 2. Masuk dengan Email & Kata Sandi
+ * 2. Masuk dengan Email & Kata Sandi (mendukung peran Siswa atau Guru dengan verifikasi sandi backend)
  */
-export const signInWithEmail = async (email: string, pass: string): Promise<UserProfile> => {
+export const signInWithEmail = async (
+  email: string,
+  pass: string,
+  requestedRole: 'siswa' | 'guru' = 'siswa',
+  teacherPassword = ''
+): Promise<UserProfile> => {
   if (!authInstance || !isInitialized) {
     throw { code: 'auth/invalid-api-key', message: 'Layanan Firebase belum siap.' };
   }
-  const result = await signInWithEmailAndPassword(authInstance, email, pass);
-  const stored = await fetchStoredAccountMeta(result.user.uid);
-  const role: 'siswa' | 'guru' = stored?.role || 'siswa';
-  const kelas = stored?.kelas || 'XI MIPA 1';
-  const profile = formatFirebaseUser(result.user, role, 'email', kelas);
-  void persistUserAccountMeta(profile);
-  return profile;
+  if (requestedRole === 'guru' && !teacherPassword.trim()) {
+    throw {
+      code: 'auth/teacher-password-required',
+      message: 'Silakan masukkan sandi khusus Panel Guru terlebih dahulu sebelum masuk sebagai Guru.',
+    };
+  }
+
+  if (requestedRole === 'guru') {
+    pendingTeacherAuthCount += 1;
+  }
+
+  try {
+    const result = await signInWithEmailAndPassword(authInstance, email, pass);
+    if (requestedRole === 'guru') {
+      await verifyGuruAccessForUser(result.user, teacherPassword);
+    } else {
+      clearTeacherSession();
+    }
+
+    const stored = await fetchStoredAccountMeta(result.user.uid);
+    const kelas = stored?.kelas || 'XI MIPA 1';
+    const baseProfile = formatFirebaseUser(result.user, requestedRole, 'email', kelas);
+    const profile: UserProfile = {
+      ...baseProfile,
+      name: result.user.displayName || stored?.name || baseProfile.name,
+    };
+    void persistUserAccountMeta(profile);
+    return profile;
+  } finally {
+    if (requestedRole === 'guru') {
+      pendingTeacherAuthCount = Math.max(0, pendingTeacherAuthCount - 1);
+    }
+  }
 };
 
 /**
- * 3. Daftar Akun Baru dengan Email & Kata Sandi
+ * 3. Daftar Akun Baru dengan Email & Kata Sandi (akun tunggal, mencegah duplikasi)
  */
 export const registerWithEmail = async (
   email: string,
   pass: string,
   fullName: string,
-  role: 'siswa' | 'guru' = 'siswa',
   kelas = 'XI MIPA 1'
 ): Promise<UserProfile> => {
   if (!authInstance || !isInitialized) {
     throw { code: 'auth/invalid-api-key', message: 'Layanan Firebase belum siap.' };
   }
   const cleanName = fullName.trim();
-  setPendingRegistrationMeta(email, { role, kelas, name: cleanName });
+  const normalizedEmail = email.trim().toLowerCase();
+  clearTeacherSession();
+  setPendingRegistrationMeta(normalizedEmail, { role: 'siswa', kelas, name: cleanName, email: normalizedEmail });
   try {
-    const result = await createUserWithEmailAndPassword(authInstance, email, pass);
+    const result = await createUserWithEmailAndPassword(authInstance, normalizedEmail, pass);
     writeLocalAccountRegistry(result.user.uid, {
-      role,
-      kelas: role === 'siswa' ? kelas : undefined,
+      kelas,
       name: cleanName || result.user.email?.split('@')[0],
+      email: normalizedEmail,
     });
     if (cleanName) {
       void updateProfile(result.user, { displayName: cleanName }).catch(() => {
@@ -335,14 +459,14 @@ export const registerWithEmail = async (
     }
     const profile = formatFirebaseUser(
       { ...result.user, displayName: cleanName || result.user.displayName } as User,
-      role,
+      'siswa',
       'email',
       kelas
     );
     void persistUserAccountMeta(profile);
     return profile;
   } finally {
-    clearPendingRegistrationMeta(email);
+    clearPendingRegistrationMeta(normalizedEmail);
   }
 };
 
@@ -360,6 +484,7 @@ export const resetUserPassword = async (email: string): Promise<void> => {
  * 5. Keluar dari Akun
  */
 export const logoutFromFirebase = async (): Promise<void> => {
+  clearTeacherSession();
   if (authInstance && isInitialized) {
     await signOut(authInstance);
   }

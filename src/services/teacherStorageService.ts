@@ -265,14 +265,16 @@ export const teacherStorageService = {
     safeSet(KEYS.STUDENTS, updatedStudents);
     void firestoreSet('students', studentRecord.id, studentRecord);
 
-    // Pastikan entri progres belajar tersedia untuk akun ini
+    // Pastikan entri progres belajar tersedia untuk akun ini tanpa duplikasi email/UID
     const allProgress = this.getAllProgress();
-    const progIdx = allProgress.findIndex((p) => p.uid === uid);
+    const progIdx = allProgress.findIndex(
+      (p) => p.uid === uid || (p.email && user.email && p.email.toLowerCase() === user.email.toLowerCase())
+    );
     if (progIdx < 0) {
       const initProgress: StudentLearningProgress = {
         uid,
-        studentName: user.name,
-        email: user.email,
+        studentName: studentRecord.name,
+        email: studentRecord.email || user.email,
         kelas: studentRecord.kelas,
         visitedSections: [],
         completedChapters: [],
@@ -282,6 +284,18 @@ export const teacherStorageService = {
       };
       safeSet(KEYS.PROGRESS, [initProgress, ...allProgress]);
       void firestoreSet('student_progress', uid, initProgress);
+    } else if (allProgress[progIdx].uid !== uid || allProgress[progIdx].studentName !== studentRecord.name) {
+      const mergedProg: StudentLearningProgress = {
+        ...allProgress[progIdx],
+        uid,
+        studentName: studentRecord.name,
+        email: studentRecord.email || allProgress[progIdx].email,
+        kelas: allProgress[progIdx].kelas || studentRecord.kelas,
+        updatedAt: new Date().toISOString(),
+      };
+      const updatedProgList = allProgress.map((p, i) => (i === progIdx ? mergedProg : p));
+      safeSet(KEYS.PROGRESS, updatedProgList);
+      void firestoreSet('student_progress', uid, mergedProg);
     }
 
     emitDataUpdated();
@@ -363,7 +377,7 @@ export const teacherStorageService = {
     dichotomyScores: Record<number, number>;
   }): void {
     const { user, chapter, chapterTitle, score, correctCount, totalQuestions, answers, dichotomyScores } = data;
-    if (!user || !user.isLoggedIn) return;
+    if (!user || !user.isLoggedIn || user.role !== 'siswa') return;
     const uid = user.uid || `usr-${user.email.toLowerCase()}`;
     const kelas = user.kelas || 'XI MIPA 1';
     const submittedAt = formatNow();

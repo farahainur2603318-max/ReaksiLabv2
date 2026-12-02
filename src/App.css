@@ -690,6 +690,65 @@
   font-size: 1.05rem;
 }
 
+.auth-login-role-group {
+  margin-bottom: 0.95rem;
+}
+
+.teacher-gate-inline-box {
+  background-color: #EFF6FF;
+  border: 1.5px solid #BFDBFE;
+  border-radius: 12px;
+  padding: 0.85rem 0.95rem;
+  margin-bottom: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.teacher-gate-badge {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--lab-primary);
+  background-color: #DBEAFE;
+  padding: 0.16rem 0.5rem;
+  border-radius: 9999px;
+}
+
+.field-helper-note {
+  margin: 0.15rem 0 0;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.auth-switch-prompt {
+  margin-top: 1.1rem;
+  padding-top: 0.9rem;
+  border-top: 1px dashed var(--lab-border-light);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  font-size: 0.84rem;
+  color: var(--text-body);
+  font-weight: 500;
+}
+
+.btn-auth-switch-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--lab-secondary);
+  font-size: 0.84rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.btn-auth-switch-link:hover {
+  text-decoration: underline;
+}
+
 /* Form Options */
 .form-options-row {
   display: flex;

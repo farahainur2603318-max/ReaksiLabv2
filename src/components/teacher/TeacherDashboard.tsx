@@ -14,6 +14,11 @@ import type {
   StudentLearningProgress,
 } from '../../types';
 import { teacherStorageService } from '../../services/teacherStorageService';
+import {
+  getStoredTeacherSession,
+  verifyTeacherSessionWithBackend,
+  clearTeacherSession,
+} from '../../services/teacherAuthService';
 import { TeacherOverviewTab } from './tabs/TeacherOverviewTab';
 import { StudentManagerTab } from './tabs/StudentManagerTab';
 import { GradeManagerTab } from './tabs/GradeManagerTab';
@@ -24,6 +29,7 @@ import { DataExportImportTab } from './tabs/DataExportImportTab';
 interface TeacherDashboardProps {
   currentUser: UserProfile | null;
   onBackToHome: () => void;
+  onRevokeTeacherAccess?: () => void;
 }
 
 type TabType = 'overview' | 'students' | 'grades' | 'questions' | 'evaluation' | 'export';
@@ -31,10 +37,34 @@ type TabType = 'overview' | 'students' | 'grades' | 'questions' | 'evaluation' |
 export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   currentUser,
   onBackToHome,
+  onRevokeTeacherAccess,
 }) => {
   const [activeTab, setActiveTab] = useState<TabType>('overview');
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [sessionVerification, setSessionVerification] = useState<{
+    uid: string;
+    valid: boolean;
+    reason?: string;
+  } | null>(null);
+
+  const hasLocalTeacherProof = Boolean(
+    currentUser?.isLoggedIn &&
+      currentUser?.role === 'guru' &&
+      getStoredTeacherSession(currentUser.uid)
+  );
+  const currentUid = currentUser?.uid || '';
+  const sessionCheckStatus: 'checking' | 'verified' | 'denied' = !hasLocalTeacherProof
+    ? 'denied'
+    : sessionVerification && sessionVerification.uid === currentUid
+    ? sessionVerification.valid
+      ? 'verified'
+      : 'denied'
+    : 'checking';
+  const sessionDenyReason =
+    sessionVerification && sessionVerification.uid === currentUid && !sessionVerification.valid
+      ? sessionVerification.reason || ''
+      : '';
 
   const [students, setStudents] = useState<StudentItem[]>(() => teacherStorageService.getStudents());
   const [grades, setGrades] = useState<StudentGrade[]>(() => teacherStorageService.getGrades());
@@ -66,10 +96,35 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     }
   }, [refreshData]);
 
+  // Verifikasi ulang token sesi guru ke backend setiap Panel Guru diakses
+  useEffect(() => {
+    let active = true;
+    if (!hasLocalTeacherProof) {
+      return;
+    }
+
+    void verifyTeacherSessionWithBackend(currentUser?.uid).then((result) => {
+      if (!active) return;
+      setSessionVerification({
+        uid: currentUid,
+        valid: result.valid,
+        reason: result.reason,
+      });
+      if (!result.valid) {
+        clearTeacherSession();
+        onRevokeTeacherAccess?.();
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [hasLocalTeacherProof, currentUid, currentUser?.uid, onRevokeTeacherAccess]);
+
   // Sinkronisasi otomatis saat Panel Guru dibuka & dengarkan pembaruan data real-time
   useEffect(() => {
     let active = true;
-    if (currentUser?.role === 'guru') {
+    if (currentUser?.role === 'guru' && sessionCheckStatus === 'verified') {
       void teacherStorageService.syncAllFromFirestore().then(() => {
         if (active) refreshData();
       });
@@ -80,7 +135,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       active = false;
       window.removeEventListener('reaksilab-data-updated', onDataUpdated);
     };
-  }, [currentUser?.role, refreshData]);
+  }, [currentUser?.role, sessionCheckStatus, refreshData]);
 
   // Handlers untuk Siswa
   const handleSaveStudent = (student: StudentItem) => {
@@ -140,7 +195,26 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   };
 
   // ================= ROLE-BASED ACCESS CONTROL (RBAC) GATE =================
-  const isTeacher = Boolean(currentUser?.isLoggedIn && currentUser?.role === 'guru');
+  const isTeacher = Boolean(
+    currentUser?.isLoggedIn &&
+      currentUser?.role === 'guru' &&
+      sessionCheckStatus === 'verified'
+  );
+
+  if (currentUser?.isLoggedIn && currentUser?.role === 'guru' && sessionCheckStatus === 'checking') {
+    return (
+      <div className="teacher-access-gate-container animate-fade-in">
+        <div className="gate-card">
+          <div className="gate-icon-bubble">🛡️</div>
+          <span className="gate-badge">VERIFIKASI SESI GURU</span>
+          <h2 className="gate-title">Memverifikasi Akses Panel Guru...</h2>
+          <p className="gate-desc">
+            Memeriksa keabsahan sesi Guru Anda melalui server backend.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (!isTeacher) {
     return (
@@ -150,8 +224,8 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           <span className="gate-badge">HAK AKSES KHUSUS GURU</span>
           <h2 className="gate-title">Akses Panel Guru Dibatasi</h2>
           <p className="gate-desc">
-            Panel Guru hanya dapat diakses menggunakan akun yang terdaftar dengan peran <strong>Guru Kimia</strong>.
-            Silakan masuk dengan akun Guru Anda untuk mengelola data peserta didik, progres belajar, nilai, dan hasil evaluasi.
+            {sessionDenyReason ||
+              'Panel Guru hanya dapat diakses dengan memilih Masuk sebagai Guru dan memasukkan sandi khusus yang terverifikasi backend.'}
           </p>
 
           <div className="gate-status-box">
