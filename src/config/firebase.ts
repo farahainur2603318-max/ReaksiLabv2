@@ -69,8 +69,53 @@ googleProvider.setCustomParameters({
 });
 
 const USER_ACCOUNTS_CACHE_KEY = 'reaksilab_user_accounts_v2';
+const FIRESTORE_META_TIMEOUT_MS = 1500;
+const FIRESTORE_BACKOFF_MS = 60_000;
 
-function readLocalAccountRegistry(): Record<string, { role: 'siswa' | 'guru'; kelas?: string; name?: string }> {
+let firestoreUnavailableUntil = 0;
+
+interface StoredAccountMeta {
+  role: 'siswa' | 'guru';
+  kelas?: string;
+  name?: string;
+}
+
+const pendingAccountMetaByEmail = new Map<string, StoredAccountMeta>();
+
+export const setPendingRegistrationMeta = (email: string, meta: StoredAccountMeta): void => {
+  const key = email.trim().toLowerCase();
+  if (key) {
+    pendingAccountMetaByEmail.set(key, meta);
+  }
+};
+
+export const getPendingRegistrationMeta = (email?: string | null): StoredAccountMeta | null => {
+  if (!email) return null;
+  return pendingAccountMetaByEmail.get(email.trim().toLowerCase()) || null;
+};
+
+export const clearPendingRegistrationMeta = (email?: string | null): void => {
+  if (!email) return;
+  pendingAccountMetaByEmail.delete(email.trim().toLowerCase());
+};
+
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timerId: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timerId = setTimeout(() => reject(new Error(`${label} melewati batas waktu (${ms}ms)`)), ms);
+      }),
+    ]);
+  } finally {
+    if (timerId !== undefined) {
+      clearTimeout(timerId);
+    }
+  }
+}
+
+export function readLocalAccountRegistry(): Record<string, StoredAccountMeta> {
   try {
     const raw = localStorage.getItem(USER_ACCOUNTS_CACHE_KEY);
     return raw ? JSON.parse(raw) : {};
@@ -79,7 +124,7 @@ function readLocalAccountRegistry(): Record<string, { role: 'siswa' | 'guru'; ke
   }
 }
 
-function writeLocalAccountRegistry(uid: string, data: { role: 'siswa' | 'guru'; kelas?: string; name?: string }) {
+function writeLocalAccountRegistry(uid: string, data: StoredAccountMeta) {
   try {
     const map = readLocalAccountRegistry();
     map[uid] = data;
@@ -110,31 +155,46 @@ export const formatFirebaseUser = (
 };
 
 /**
- * Mengambil role & kelas akun dari Firestore (fallback cache lokal jika offline)
+ * Mengambil role & kelas akun dari cache lokal atau Firestore (dengan timeout singkat agar login tidak macet).
  */
 export const fetchStoredAccountMeta = async (
   uid: string
-): Promise<{ role: 'siswa' | 'guru'; kelas?: string; name?: string } | null> => {
+): Promise<StoredAccountMeta | null> => {
   const localMap = readLocalAccountRegistry();
-  if (dbInstance) {
-    try {
-      const snap = await getDoc(doc(dbInstance, 'users', uid));
-      if (snap.exists()) {
-        const data = snap.data() as { role?: string; kelas?: string; name?: string };
-        const resolvedRole: 'siswa' | 'guru' = data.role === 'guru' ? 'guru' : 'siswa';
-        const meta = { role: resolvedRole, kelas: data.kelas || 'XI MIPA 1', name: data.name };
-        writeLocalAccountRegistry(uid, meta);
-        return meta;
-      }
-    } catch (err) {
-      console.warn('Firestore read user meta fallback ke lokal:', err);
-    }
+  const localMeta = localMap[uid] || null;
+
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  if (!dbInstance || isOffline || Date.now() < firestoreUnavailableUntil) {
+    return localMeta;
   }
-  return localMap[uid] || null;
+
+  try {
+    const snap = await withTimeout(
+      getDoc(doc(dbInstance, 'users', uid)),
+      FIRESTORE_META_TIMEOUT_MS,
+      'Firestore read user meta'
+    );
+    if (snap.exists()) {
+      const data = snap.data() as { role?: string; kelas?: string; name?: string };
+      const resolvedRole: 'siswa' | 'guru' = data.role === 'guru' ? 'guru' : 'siswa';
+      const meta: StoredAccountMeta = {
+        role: resolvedRole,
+        kelas: data.kelas || 'XI MIPA 1',
+        name: data.name,
+      };
+      writeLocalAccountRegistry(uid, meta);
+      return meta;
+    }
+  } catch (err) {
+    firestoreUnavailableUntil = Date.now() + FIRESTORE_BACKOFF_MS;
+    console.warn('Firestore read user meta fallback ke lokal:', err);
+  }
+
+  return localMeta;
 };
 
 /**
- * Menyimpan profil akun terdaftar ke Firestore & cache lokal
+ * Menyimpan profil akun terdaftar secara sinkron ke cache lokal dan sinkronisasi latar belakang ke Firestore.
  */
 export const persistUserAccountMeta = async (profile: UserProfile): Promise<void> => {
   if (!profile.uid) return;
@@ -143,33 +203,36 @@ export const persistUserAccountMeta = async (profile: UserProfile): Promise<void
     kelas: profile.kelas,
     name: profile.name,
   });
-  if (dbInstance) {
-    try {
-      await setDoc(
-        doc(dbInstance, 'users', profile.uid),
-        {
-          uid: profile.uid,
-          name: profile.name,
-          email: profile.email,
-          role: profile.role,
-          kelas: profile.kelas || null,
-          loginMethod: profile.loginMethod || 'email',
-          lastLoginAt: new Date().toISOString(),
-        },
-        { merge: true }
-      );
-    } catch (err) {
-      console.warn('Firestore write user meta ditunda/gagal:', err);
-    }
+
+  if (!dbInstance || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+    return;
   }
+
+  void setDoc(
+    doc(dbInstance, 'users', profile.uid),
+    {
+      uid: profile.uid,
+      name: profile.name,
+      email: profile.email,
+      role: profile.role,
+      kelas: profile.kelas || null,
+      loginMethod: profile.loginMethod || 'email',
+      lastLoginAt: new Date().toISOString(),
+    },
+    { merge: true }
+  ).catch((err) => {
+    firestoreUnavailableUntil = Date.now() + FIRESTORE_BACKOFF_MS;
+    console.warn('Firestore write user meta ditunda/gagal:', err);
+  });
 };
 
-export const getFirebaseAuthErrorMessage = (errorCode: string): string => {
+export const getFirebaseAuthErrorMessage = (errorCode: string, fallbackMessage?: string): string => {
   switch (errorCode) {
     case 'auth/invalid-api-key':
       return 'Kunci API Firebase tidak valid atau belum diatur.';
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
+    case 'auth/invalid-login-credentials':
       return 'Email atau kata sandi yang Anda masukkan salah. Silakan periksa kembali.';
     case 'auth/user-not-found':
       return 'Akun dengan email ini belum terdaftar. Silakan daftar terlebih dahulu.';
@@ -181,18 +244,33 @@ export const getFirebaseAuthErrorMessage = (errorCode: string): string => {
       return 'Format alamat email tidak valid.';
     case 'auth/popup-closed-by-user':
       return 'Jendela login Google ditutup sebelum proses selesai. Silakan coba lagi.';
+    case 'auth/cancelled-popup-request':
+      return 'Permintaan pop-up Google dibatalkan karena ada jendela masuk lain yang aktif. Silakan klik tombol masuk satu kali lagi.';
     case 'auth/popup-blocked':
       return 'Jendela pop-up login Google diblokir oleh peramban (browser). Harap izinkan pop-up untuk situs ini.';
     case 'auth/unauthorized-domain':
-      return 'Domain ini belum diizinkan di Firebase Console (Authentication -> Settings -> Authorized domains).';
+      return 'Domain website ini belum diizinkan di Firebase Console (Authentication -> Settings -> Authorized domains).';
     case 'auth/operation-not-allowed':
       return 'Metode login ini belum diaktifkan di Firebase Console.';
+    case 'auth/account-exists-with-different-credential':
+      return 'Email akun Google ini sudah terdaftar menggunakan metode masuk lain (misalnya email & kata sandi). Silakan masuk dengan metode sebelumnya.';
+    case 'auth/user-disabled':
+      return 'Akun ini sedang dinonaktifkan. Silakan hubungi pengelola atau guru.';
     case 'auth/network-request-failed':
       return 'Gagal terhubung ke server Firebase. Periksa koneksi internet Anda.';
     case 'auth/too-many-requests':
       return 'Terlalu banyak percobaan gagal. Silakan tunggu beberapa saat sebelum mencoba kembali.';
-    default:
-      return 'Terjadi kendala saat autentikasi. Silakan periksa koneksi atau coba lagi.';
+    case 'auth/web-storage-unsupported':
+      return 'Penyimpanan browser diblokir sehingga sesi login tidak dapat disimpan. Aktifkan cookies/storage browser Anda.';
+    case 'auth/internal-error':
+      return 'Terjadi kesalahan internal saat autentikasi. Periksa koneksi internet, izin pop-up browser, atau coba muat ulang halaman.';
+    default: {
+      const codeHint = errorCode ? ` (${errorCode})` : '';
+      if (fallbackMessage && !fallbackMessage.includes('Firebase:')) {
+        return `Gagal melakukan autentikasi${codeHint}: ${fallbackMessage}`;
+      }
+      return `Terjadi kendala saat autentikasi${codeHint}. Silakan periksa koneksi internet Anda atau coba lagi.`;
+    }
   }
 };
 
@@ -208,7 +286,7 @@ export const signInWithGoogle = async (): Promise<UserProfile> => {
   const role: 'siswa' | 'guru' = stored?.role || 'siswa';
   const kelas = stored?.kelas || 'XI MIPA 1';
   const profile = formatFirebaseUser(result.user, role, 'google', kelas);
-  await persistUserAccountMeta(profile);
+  void persistUserAccountMeta(profile);
   return profile;
 };
 
@@ -224,7 +302,7 @@ export const signInWithEmail = async (email: string, pass: string): Promise<User
   const role: 'siswa' | 'guru' = stored?.role || 'siswa';
   const kelas = stored?.kelas || 'XI MIPA 1';
   const profile = formatFirebaseUser(result.user, role, 'email', kelas);
-  await persistUserAccountMeta(profile);
+  void persistUserAccountMeta(profile);
   return profile;
 };
 
@@ -241,22 +319,31 @@ export const registerWithEmail = async (
   if (!authInstance || !isInitialized) {
     throw { code: 'auth/invalid-api-key', message: 'Layanan Firebase belum siap.' };
   }
-  const result = await createUserWithEmailAndPassword(authInstance, email, pass);
-  if (fullName.trim()) {
-    try {
-      await updateProfile(result.user, { displayName: fullName.trim() });
-    } catch {
-      // ignore non-critical profile update error
+  const cleanName = fullName.trim();
+  setPendingRegistrationMeta(email, { role, kelas, name: cleanName });
+  try {
+    const result = await createUserWithEmailAndPassword(authInstance, email, pass);
+    writeLocalAccountRegistry(result.user.uid, {
+      role,
+      kelas: role === 'siswa' ? kelas : undefined,
+      name: cleanName || result.user.email?.split('@')[0],
+    });
+    if (cleanName) {
+      void updateProfile(result.user, { displayName: cleanName }).catch(() => {
+        // ignore non-critical profile update error
+      });
     }
+    const profile = formatFirebaseUser(
+      { ...result.user, displayName: cleanName || result.user.displayName } as User,
+      role,
+      'email',
+      kelas
+    );
+    void persistUserAccountMeta(profile);
+    return profile;
+  } finally {
+    clearPendingRegistrationMeta(email);
   }
-  const profile = formatFirebaseUser(
-    { ...result.user, displayName: fullName.trim() } as User,
-    role,
-    'email',
-    kelas
-  );
-  await persistUserAccountMeta(profile);
-  return profile;
 };
 
 /**

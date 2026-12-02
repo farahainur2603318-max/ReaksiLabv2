@@ -39,24 +39,22 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
 
   // Penanganan Masuk dengan Akun Google Sungguhan
   const handleGoogleAuth = async () => {
+    if (isLoading) return;
     setIsLoading(true);
     setFeedbackMessage(null);
 
     try {
       const googleUser = await signInWithGoogle();
-      setFeedbackMessage({
-        type: 'success',
-        text: `Berhasil masuk sebagai ${googleUser.name}! Mengalihkan ke laboratorium...`,
-      });
-      setTimeout(() => {
-        onLoginSuccess(googleUser);
-      }, 500);
+      setIsLoading(false);
+      onLoginSuccess(googleUser);
     } catch (err: unknown) {
       console.error('Firebase Google Sign-In Error:', err);
       const firebaseError = err as { code?: string; message?: string };
-      const friendlyMsg = getFirebaseAuthErrorMessage(firebaseError?.code || '');
+      const friendlyMsg = getFirebaseAuthErrorMessage(
+        firebaseError?.code || '',
+        firebaseError?.message
+      );
       setFeedbackMessage({ type: 'error', text: friendlyMsg });
-    } finally {
       setIsLoading(false);
     }
   };
@@ -64,6 +62,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
   // Penanganan Masuk Email & Password Sungguhan
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     if (!email || !password) {
       setFeedbackMessage({ type: 'error', text: 'Silakan isi email dan kata sandi Anda.' });
       return;
@@ -74,19 +73,16 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
 
     try {
       const user = await signInWithEmail(email.trim(), password);
-      setFeedbackMessage({
-        type: 'success',
-        text: `Selamat datang kembali, ${user.name}! Mengalihkan...`,
-      });
-      setTimeout(() => {
-        onLoginSuccess(user);
-      }, 500);
+      setIsLoading(false);
+      onLoginSuccess(user);
     } catch (err: unknown) {
       console.error('Firebase Email Sign-In Error:', err);
       const firebaseError = err as { code?: string; message?: string };
-      const friendlyMsg = getFirebaseAuthErrorMessage(firebaseError?.code || '');
+      const friendlyMsg = getFirebaseAuthErrorMessage(
+        firebaseError?.code || '',
+        firebaseError?.message
+      );
       setFeedbackMessage({ type: 'error', text: friendlyMsg });
-    } finally {
       setIsLoading(false);
     }
   };
@@ -94,6 +90,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
   // Penanganan Registrasi Akun Baru Sungguhan
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     if (!fullName || !email || !password || !confirmPassword) {
       setFeedbackMessage({ type: 'error', text: 'Semua kolom pendaftaran wajib diisi.' });
       return;
@@ -112,19 +109,16 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
 
     try {
       const newUser = await registerWithEmail(email.trim(), password, fullName.trim(), role, kelas);
-      setFeedbackMessage({
-        type: 'success',
-        text: 'Pendaftaran berhasil! Akun Anda telah dibuat. Mengalihkan...',
-      });
-      setTimeout(() => {
-        onLoginSuccess(newUser);
-      }, 600);
+      setIsLoading(false);
+      onLoginSuccess(newUser);
     } catch (err: unknown) {
       console.error('Firebase Register Error:', err);
       const firebaseError = err as { code?: string; message?: string };
-      const friendlyMsg = getFirebaseAuthErrorMessage(firebaseError?.code || '');
+      const friendlyMsg = getFirebaseAuthErrorMessage(
+        firebaseError?.code || '',
+        firebaseError?.message
+      );
       setFeedbackMessage({ type: 'error', text: friendlyMsg });
-    } finally {
       setIsLoading(false);
     }
   };
@@ -132,6 +126,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
   // Penanganan Lupa Password Sungguhan
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     if (!email) {
       setFeedbackMessage({ type: 'error', text: 'Masukkan alamat email Anda terlebih dahulu.' });
       return;
@@ -149,7 +144,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
     } catch (err: unknown) {
       console.error('Firebase Password Reset Error:', err);
       const firebaseError = err as { code?: string; message?: string };
-      const friendlyMsg = getFirebaseAuthErrorMessage(firebaseError?.code || '');
+      const friendlyMsg = getFirebaseAuthErrorMessage(
+        firebaseError?.code || '',
+        firebaseError?.message
+      );
       setFeedbackMessage({ type: 'error', text: friendlyMsg });
     } finally {
       setIsLoading(false);

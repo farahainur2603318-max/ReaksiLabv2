@@ -3,7 +3,7 @@
  * Komponen utama (Root Component) ReaksiLab XI.
  * Mengontrol autentikasi wajib akun terdaftar, navigasi Beranda, Bab 1–5, dan Panel Guru.
  */
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import type { ViewMode, UserProfile } from './types';
 import { AuthPage } from './components/auth/AuthPage';
 import {
@@ -11,6 +11,7 @@ import {
   onAuthStateChanged,
   formatFirebaseUser,
   fetchStoredAccountMeta,
+  getPendingRegistrationMeta,
   persistUserAccountMeta,
   logoutFromFirebase,
 } from './config/firebase';
@@ -51,48 +52,93 @@ export const App: React.FC = () => {
     loadValidStoredUser() ? 'home' : 'auth'
   );
 
-  // Sinkronisasi sesi awal jika sudah login tersimpan di perangkat
+  const syncedUidRef = useRef<string | null>(null);
+  const isLoggingOutRef = useRef<boolean>(false);
+
+  // Sinkronisasi sesi awal / akun yang baru login (cukup satu kali per UID aktif)
   useEffect(() => {
-    if (currentUser?.isLoggedIn) {
-      teacherStorageService.syncLoggedInUser(currentUser);
-      void teacherStorageService.syncAllFromFirestore();
+    if (!currentUser?.isLoggedIn) {
+      syncedUidRef.current = null;
+      return;
     }
+    const uidKey = currentUser.uid || currentUser.email;
+    if (syncedUidRef.current === uidKey) return;
+    syncedUidRef.current = uidKey;
+
+    teacherStorageService.syncLoggedInUser(currentUser);
+    void teacherStorageService.syncAllFromFirestore();
   }, [currentUser]);
 
-  // Sinkronisasi status autentikasi real-time dari Firebase + Firestore role
+  // Sinkronisasi status autentikasi real-time dari Firebase tanpa memblokir perpindahan halaman
   useEffect(() => {
+    let isActive = true;
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (firebaseUser) {
-        const storedMeta = await fetchStoredAccountMeta(firebaseUser.uid);
-        let fallbackRole: 'siswa' | 'guru' = 'siswa';
-        let fallbackKelas = 'XI MIPA 1';
-        try {
-          const saved = localStorage.getItem('reaksilab_user_profile');
-          if (saved) {
-            const parsed = JSON.parse(saved);
-            if (parsed.uid === firebaseUser.uid) {
-              if (parsed.role === 'guru') fallbackRole = 'guru';
-              if (parsed.kelas) fallbackKelas = parsed.kelas;
-            }
+      if (!isActive || isLoggingOutRef.current) return;
+      if (!firebaseUser) return;
+
+      const pendingMeta = getPendingRegistrationMeta(firebaseUser.email);
+      const storedMeta = pendingMeta ? null : await fetchStoredAccountMeta(firebaseUser.uid);
+      if (!isActive || isLoggingOutRef.current) return;
+
+      let fallbackRole: 'siswa' | 'guru' = 'siswa';
+      let fallbackKelas = 'XI MIPA 1';
+      let fallbackName: string | undefined;
+      try {
+        const saved = localStorage.getItem('reaksilab_user_profile');
+        if (saved) {
+          const parsed = JSON.parse(saved) as Partial<UserProfile>;
+          if (parsed.uid === firebaseUser.uid) {
+            if (parsed.role === 'guru') fallbackRole = 'guru';
+            if (parsed.kelas) fallbackKelas = parsed.kelas;
+            if (parsed.name) fallbackName = parsed.name;
           }
-        } catch {
-          // ignore
         }
-        const resolvedRole = storedMeta?.role || fallbackRole;
-        const resolvedKelas = storedMeta?.kelas || fallbackKelas;
-        const profile = formatFirebaseUser(firebaseUser, resolvedRole, 'email', resolvedKelas);
-        setCurrentUser(profile);
-        try {
-          localStorage.setItem('reaksilab_user_profile', JSON.stringify(profile));
-        } catch {
-          // ignore
-        }
-        await persistUserAccountMeta(profile);
-        teacherStorageService.syncLoggedInUser(profile);
+      } catch {
+        // ignore storage errors
       }
+
+      const resolvedRole = pendingMeta?.role || storedMeta?.role || fallbackRole;
+      const resolvedKelas = pendingMeta?.kelas || storedMeta?.kelas || fallbackKelas;
+      const resolvedMethod: 'google' | 'email' = firebaseUser.providerData.some(
+        (p) => p.providerId === 'google.com'
+      )
+        ? 'google'
+        : 'email';
+
+      const baseProfile = formatFirebaseUser(firebaseUser, resolvedRole, resolvedMethod, resolvedKelas);
+      const resolvedName = pendingMeta?.name || storedMeta?.name || fallbackName || baseProfile.name;
+      const profile: UserProfile = {
+        ...baseProfile,
+        name: resolvedName,
+      };
+
+      setCurrentUser((prev) => {
+        if (
+          prev &&
+          prev.uid === profile.uid &&
+          prev.role === profile.role &&
+          prev.kelas === profile.kelas &&
+          prev.name === profile.name &&
+          prev.loginMethod === profile.loginMethod
+        ) {
+          return prev;
+        }
+        return profile;
+      });
+      setCurrentView((prev) => (prev === 'auth' ? 'home' : prev));
+
+      try {
+        localStorage.setItem('reaksilab_user_profile', JSON.stringify(profile));
+      } catch {
+        // ignore
+      }
+      void persistUserAccountMeta(profile);
     });
 
-    return () => unsubscribe();
+    return () => {
+      isActive = false;
+      unsubscribe();
+    };
   }, []);
 
   const handleNavigate = (view: ViewMode) => {
@@ -111,19 +157,20 @@ export const App: React.FC = () => {
   };
 
   const handleLoginSuccess = (user: UserProfile) => {
+    isLoggingOutRef.current = false;
     setCurrentUser(user);
     try {
       localStorage.setItem('reaksilab_user_profile', JSON.stringify(user));
     } catch {
       // localStorage handling
     }
-    teacherStorageService.syncLoggedInUser(user);
-    void teacherStorageService.syncAllFromFirestore();
     setCurrentView('home');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleLogout = async () => {
+    isLoggingOutRef.current = true;
+    syncedUidRef.current = null;
     try {
       await logoutFromFirebase();
     } catch {
@@ -137,6 +184,7 @@ export const App: React.FC = () => {
     }
     setCurrentView('auth');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    isLoggingOutRef.current = false;
   };
 
   const handleScrollToRoadmap = () => {
