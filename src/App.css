@@ -9325,3 +9325,86 @@
 .identity-welcome-btn {
   margin-top: 0;
 }
+
+/* ================= STATUS & IKON GEMBOK PENGUNCIAN BAB ================= */
+.modern-module-card.module-card-locked {
+  border-color: #cbd5e1;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+}
+
+.module-lock-requirement-box {
+  margin-top: 0.9rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 12px;
+  background-color: #fffbeb;
+  border: 1px solid #fde68a;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+
+.lock-req-icon {
+  font-size: 1.05rem;
+  line-height: 1.3;
+  flex-shrink: 0;
+}
+
+.lock-req-copy strong {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #92400e;
+  margin-bottom: 0.15rem;
+}
+
+.lock-req-copy p {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: #78350f;
+}
+
+.lock-req-current {
+  display: inline-block;
+  margin-top: 0.25rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #b45309;
+}
+
+.module-access-status.locked {
+  color: #b45309;
+}
+
+.status-lock-icon {
+  font-size: 0.9rem;
+}
+
+.btn-module-learn.is-locked {
+  background: #e2e8f0;
+  color: #475569;
+  box-shadow: none;
+}
+
+.btn-module-learn.is-locked:hover {
+  background: #cbd5e1;
+  color: #1e293b;
+  transform: translateY(-1px);
+}
+
+.locked-padlock-icon {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 0.85rem;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  border: 1.5px solid #fcd34d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2rem;
+}
+
+.locked-eyebrow {
+  color: #b45309;
+}

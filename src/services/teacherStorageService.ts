@@ -13,9 +13,11 @@ import {
   deleteDoc,
   doc,
   getDocs,
+  onSnapshot,
   setDoc,
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { deriveUnlockedChapters } from '../utils/chapterProgression';
 import type {
   StudentItem,
   StudentGrade,
@@ -115,12 +117,31 @@ function emitDataUpdated(): void {
   }
 }
 
-async function firestoreSet(collectionName: string, docId: string, data: unknown): Promise<void> {
-  if (!db) return;
+function stripUndefinedDeep<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefinedDeep(item)) as unknown as T;
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    Object.entries(value as Record<string, unknown>).forEach(([k, v]) => {
+      if (v !== undefined) {
+        out[k] = stripUndefinedDeep(v);
+      }
+    });
+    return out as T;
+  }
+  return value;
+}
+
+async function firestoreSet(collectionName: string, docId: string, data: unknown): Promise<boolean> {
+  if (!db) return false;
   try {
-    await setDoc(doc(db, collectionName, docId), data as Record<string, unknown>, { merge: true });
+    const cleanPayload = stripUndefinedDeep(data) as Record<string, unknown>;
+    await setDoc(doc(db, collectionName, docId), cleanPayload, { merge: true });
+    return true;
   } catch (err) {
-    console.warn(`Firestore sync skipped (${collectionName}/${docId}):`, err);
+    console.warn(`Firestore sync failed (${collectionName}/${docId}):`, err);
+    return false;
   }
 }
 
@@ -141,6 +162,165 @@ function mergeByKey<T>(localItems: T[], remoteItems: T[], getKey: (item: T) => s
   const map = new Map<string, T>();
   localItems.forEach((item) => map.set(getKey(item), item));
   remoteItems.forEach((item) => map.set(getKey(item), item));
+  return Array.from(map.values());
+}
+
+function mergeStudentsSmart(localItems: StudentItem[], remoteItems: StudentItem[]): StudentItem[] {
+  const map = new Map<string, StudentItem>();
+  const emailToKey = new Map<string, string>();
+
+  const upsert = (item: StudentItem, isRemote: boolean) => {
+    const normEmail = (item.email || '').trim().toLowerCase();
+    const matchedKey = normEmail ? emailToKey.get(normEmail) : undefined;
+    const key = matchedKey || item.id;
+    const existing = map.get(key);
+
+    if (!existing) {
+      map.set(key, item);
+      if (normEmail) emailToKey.set(normEmail, key);
+      return;
+    }
+
+    const existingDone = Boolean(existing.identityCompleted);
+    const incomingDone = Boolean(item.identityCompleted);
+    const useIncomingName =
+      incomingDone && !existingDone
+        ? true
+        : existingDone && !incomingDone
+        ? false
+        : Boolean(isRemote && item.name);
+
+    const merged: StudentItem = {
+      ...existing,
+      ...item,
+      id: existing.id || item.id,
+      name: useIncomingName ? item.name : existing.name || item.name,
+      kelas:
+        incomingDone && item.kelas
+          ? item.kelas
+          : existingDone && existing.kelas
+          ? existing.kelas
+          : item.kelas || existing.kelas || '',
+      email: item.email || existing.email || '',
+      identityCompleted: Boolean(existingDone || incomingDone),
+      nis: existing.nis || item.nis || '',
+      nisn: existing.nisn || item.nisn || '',
+      createdAt: existing.createdAt || item.createdAt,
+    };
+    map.set(key, merged);
+    if (normEmail) emailToKey.set(normEmail, key);
+  };
+
+  localItems.forEach((s) => upsert(s, false));
+  remoteItems.forEach((s) => upsert(s, true));
+  return Array.from(map.values());
+}
+
+function mergeProgressSmart(
+  localItems: StudentLearningProgress[],
+  remoteItems: StudentLearningProgress[]
+): StudentLearningProgress[] {
+  const map = new Map<string, StudentLearningProgress>();
+  const emailToKey = new Map<string, string>();
+
+  const upsert = (item: StudentLearningProgress) => {
+    const normEmail = (item.email || '').trim().toLowerCase();
+    const matchedKey = normEmail ? emailToKey.get(normEmail) : undefined;
+    const key = matchedKey || item.uid;
+    const existing = map.get(key);
+
+    if (!existing) {
+      const unlockedChapters = deriveUnlockedChapters(item);
+      map.set(key, { ...item, unlockedChapters });
+      if (normEmail) emailToKey.set(normEmail, key);
+      return;
+    }
+
+    const visitedSections = Array.from(
+      new Set([...(existing.visitedSections || []), ...(item.visitedSections || [])])
+    );
+    const completedChapters = Array.from(
+      new Set([...(existing.completedChapters || []), ...(item.completedChapters || [])])
+    );
+
+    const formativeScores: StudentLearningProgress['formativeScores'] = {
+      ...(existing.formativeScores || {}),
+    };
+    (['bab1', 'bab2', 'bab3', 'bab4'] as const).forEach((ch) => {
+      const a = formativeScores[ch];
+      const b = item.formativeScores?.[ch];
+      if (!a && b) {
+        formativeScores[ch] = b;
+      } else if (a && b) {
+        formativeScores[ch] =
+          (b.submittedAt || '').localeCompare(a.submittedAt || '') >= 0 ? b : a;
+      }
+    });
+
+    const unlockedChapters = deriveUnlockedChapters({
+      formativeScores,
+      unlockedChapters: [
+        ...(existing.unlockedChapters || []),
+        ...(item.unlockedChapters || []),
+      ],
+    });
+
+    const existingTs = existing.updatedAt || '';
+    const incomingTs = item.updatedAt || '';
+    const incomingIsNewer = incomingTs.localeCompare(existingTs) >= 0;
+
+    const finalEvalScore =
+      existing.finalEvalScore && item.finalEvalScore
+        ? (item.finalEvalScore.submittedAt || '').localeCompare(
+            existing.finalEvalScore.submittedAt || ''
+          ) >= 0
+          ? item.finalEvalScore
+          : existing.finalEvalScore
+        : item.finalEvalScore || existing.finalEvalScore;
+
+    const merged: StudentLearningProgress = {
+      uid: existing.uid || item.uid,
+      studentName: incomingIsNewer
+        ? item.studentName || existing.studentName
+        : existing.studentName || item.studentName,
+      email: item.email || existing.email,
+      kelas: incomingIsNewer
+        ? item.kelas || existing.kelas
+        : existing.kelas || item.kelas,
+      visitedSections,
+      completedChapters,
+      unlockedChapters,
+      progressPercent: Math.min(
+        100,
+        Math.round((visitedSections.length / TOTAL_LEARNING_MILESTONES) * 100)
+      ),
+      formativeScores,
+      finalEvalScore,
+      updatedAt: incomingIsNewer ? incomingTs || existingTs : existingTs,
+    };
+
+    map.set(key, merged);
+    if (normEmail) emailToKey.set(normEmail, key);
+  };
+
+  localItems.forEach(upsert);
+  remoteItems.forEach(upsert);
+  return Array.from(map.values());
+}
+
+function mergeGradesSmart(localItems: StudentGrade[], remoteItems: StudentGrade[]): StudentGrade[] {
+  const map = new Map<string, StudentGrade>();
+  localItems.forEach((g) => map.set(g.studentId, g));
+  remoteItems.forEach((g) => {
+    const existing = map.get(g.studentId);
+    if (!existing) {
+      map.set(g.studentId, g);
+      return;
+    }
+    if ((g.updatedAt || '').localeCompare(existing.updatedAt || '') >= 0) {
+      map.set(g.studentId, g);
+    }
+  });
   return Array.from(map.values());
 }
 
@@ -421,28 +601,35 @@ export const teacherStorageService = {
         kelas: studentRecord.kelas,
         visitedSections: [],
         completedChapters: [],
+        unlockedChapters: ['bab1'],
         progressPercent: 0,
         formativeScores: {},
         updatedAt: new Date().toISOString(),
       };
       safeSet(KEYS.PROGRESS, [initProgress, ...allProgress]);
       void firestoreSet('student_progress', uid, initProgress);
-    } else if (
-      allProgress[progIdx].uid !== uid ||
-      allProgress[progIdx].studentName !== studentRecord.name ||
-      allProgress[progIdx].kelas !== studentRecord.kelas
-    ) {
-      const mergedProg: StudentLearningProgress = {
-        ...allProgress[progIdx],
-        uid,
-        studentName: studentRecord.name,
-        email: studentRecord.email || allProgress[progIdx].email,
-        kelas: studentRecord.kelas || allProgress[progIdx].kelas,
-        updatedAt: new Date().toISOString(),
-      };
-      const updatedProgList = allProgress.map((p, i) => (i === progIdx ? mergedProg : p));
-      safeSet(KEYS.PROGRESS, updatedProgList);
-      void firestoreSet('student_progress', uid, mergedProg);
+    } else {
+      const existingProg = allProgress[progIdx];
+      const nextUnlocked = deriveUnlockedChapters(existingProg);
+      if (
+        existingProg.uid !== uid ||
+        existingProg.studentName !== studentRecord.name ||
+        existingProg.kelas !== studentRecord.kelas ||
+        !Array.isArray(existingProg.unlockedChapters)
+      ) {
+        const mergedProg: StudentLearningProgress = {
+          ...existingProg,
+          uid,
+          studentName: studentRecord.name,
+          email: studentRecord.email || existingProg.email,
+          kelas: studentRecord.kelas || existingProg.kelas,
+          unlockedChapters: nextUnlocked,
+          updatedAt: new Date().toISOString(),
+        };
+        const updatedProgList = allProgress.map((p, i) => (i === progIdx ? mergedProg : p));
+        safeSet(KEYS.PROGRESS, updatedProgList);
+        void firestoreSet('student_progress', uid, mergedProg);
+      }
     }
 
     emitDataUpdated();
@@ -453,8 +640,15 @@ export const teacherStorageService = {
     return safeGet<StudentLearningProgress[]>(KEYS.PROGRESS, []);
   },
 
-  getStudentProgress(uid: string): StudentLearningProgress | null {
-    return this.getAllProgress().find((p) => p.uid === uid) || null;
+  getStudentProgress(uid?: string, email?: string): StudentLearningProgress | null {
+    const normalizedEmail = (email || '').trim().toLowerCase();
+    return (
+      this.getAllProgress().find(
+        (p) =>
+          (uid && p.uid === uid) ||
+          (normalizedEmail && p.email && p.email.trim().toLowerCase() === normalizedEmail)
+      ) || null
+    );
   },
 
   recordSectionVisit(
@@ -464,10 +658,15 @@ export const teacherStorageService = {
   ): void {
     if (!user || !user.isLoggedIn || user.role !== 'siswa') return;
     const uid = user.uid || `usr-${user.email.toLowerCase()}`;
+    const normalizedEmail = (user.email || '').trim().toLowerCase();
     const milestone = `${chapterKey}:${sectionKey}`;
 
     const allProgress = this.getAllProgress();
-    const idx = allProgress.findIndex((p) => p.uid === uid);
+    const idx = allProgress.findIndex(
+      (p) =>
+        p.uid === uid ||
+        (normalizedEmail && p.email && p.email.trim().toLowerCase() === normalizedEmail)
+    );
     const base: StudentLearningProgress =
       idx >= 0
         ? allProgress[idx]
@@ -475,15 +674,21 @@ export const teacherStorageService = {
             uid,
             studentName: user.name,
             email: user.email,
-            kelas: user.kelas || 'XI MIPA 1',
+            kelas: user.kelas || '',
             visitedSections: [],
             completedChapters: [],
+            unlockedChapters: ['bab1'],
             progressPercent: 0,
             formativeScores: {},
             updatedAt: new Date().toISOString(),
           };
 
-    if (base.visitedSections.includes(milestone) && base.studentName === user.name) {
+    if (
+      base.visitedSections.includes(milestone) &&
+      base.studentName === user.name &&
+      base.kelas === (user.kelas || base.kelas) &&
+      Array.isArray(base.unlockedChapters)
+    ) {
       return;
     }
 
@@ -496,9 +701,12 @@ export const teacherStorageService = {
 
     const updatedProgress: StudentLearningProgress = {
       ...base,
+      uid,
       studentName: user.name,
       email: user.email,
+      kelas: user.kelas || base.kelas || '',
       visitedSections,
+      unlockedChapters: deriveUnlockedChapters(base),
       progressPercent,
       updatedAt: new Date().toISOString(),
     };
@@ -522,21 +730,26 @@ export const teacherStorageService = {
     totalQuestions: number;
     answers: Record<number, string>;
     dichotomyScores: Record<number, number>;
-  }): void {
+  }): { unlockedChapters: string[] } {
     const { user, chapter, chapterTitle, score, correctCount, totalQuestions, answers, dichotomyScores } = data;
-    if (!user || !user.isLoggedIn || user.role !== 'siswa') return;
+    if (!user || !user.isLoggedIn || user.role !== 'siswa') {
+      return { unlockedChapters: ['bab1'] };
+    }
     const uid = user.uid || `usr-${user.email.toLowerCase()}`;
-    const kelas = user.kelas || 'XI MIPA 1';
+    const normalizedEmail = (user.email || '').trim().toLowerCase();
+    const kelas = user.kelas || '';
     const submittedAt = formatNow();
 
-    // Pastikan akun terdaftar di daftar siswa jika siswa
-    if (user.role === 'siswa') {
-      this.syncLoggedInUser(user);
-    }
+    // Pastikan akun terdaftar di daftar siswa
+    this.syncLoggedInUser(user);
 
-    // 1. Update progres belajar & nilai formatif bab terkait
+    // 1. Update progres belajar, nilai formatif, dan status pembukaan bab berurutan
     const allProgress = this.getAllProgress();
-    const idx = allProgress.findIndex((p) => p.uid === uid);
+    const idx = allProgress.findIndex(
+      (p) =>
+        p.uid === uid ||
+        (normalizedEmail && p.email && p.email.trim().toLowerCase() === normalizedEmail)
+    );
     const base: StudentLearningProgress =
       idx >= 0
         ? allProgress[idx]
@@ -547,6 +760,7 @@ export const teacherStorageService = {
             kelas,
             visitedSections: [],
             completedChapters: [],
+            unlockedChapters: ['bab1'],
             progressPercent: 0,
             formativeScores: {},
             updatedAt: new Date().toISOString(),
@@ -563,6 +777,10 @@ export const teacherStorageService = {
         submittedAt,
       },
     };
+    const unlockedChapters = deriveUnlockedChapters({
+      formativeScores,
+      unlockedChapters: base.unlockedChapters,
+    });
     const progressPercent = Math.min(
       100,
       Math.round((visitedSections.length / TOTAL_LEARNING_MILESTONES) * 100)
@@ -570,10 +788,13 @@ export const teacherStorageService = {
 
     const updatedProgress: StudentLearningProgress = {
       ...base,
+      uid,
       studentName: user.name,
       email: user.email,
+      kelas: kelas || base.kelas || '',
       visitedSections,
       completedChapters,
+      unlockedChapters,
       progressPercent,
       formativeScores,
       updatedAt: new Date().toISOString(),
@@ -645,6 +866,7 @@ export const teacherStorageService = {
       'eval'
     );
     emitDataUpdated();
+    return { unlockedChapters };
   },
 
   // ================= 3. NILAI (GRADES) =================
@@ -850,7 +1072,12 @@ export const teacherStorageService = {
 
     // Update progres penyelesaian Bab 5
     const allProgress = this.getAllProgress();
-    const pIdx = allProgress.findIndex((p) => p.uid === uid);
+    const normalizedEmail = (data.email || data.user?.email || '').trim().toLowerCase();
+    const pIdx = allProgress.findIndex(
+      (p) =>
+        p.uid === uid ||
+        (normalizedEmail && p.email && p.email.trim().toLowerCase() === normalizedEmail)
+    );
     const baseProg: StudentLearningProgress =
       pIdx >= 0
         ? allProgress[pIdx]
@@ -861,6 +1088,7 @@ export const teacherStorageService = {
             kelas: data.kelas,
             visitedSections: [],
             completedChapters: [],
+            unlockedChapters: ['bab1', 'bab2', 'bab3', 'bab4', 'bab5'],
             progressPercent: 0,
             formativeScores: {},
             updatedAt: new Date().toISOString(),
@@ -869,10 +1097,16 @@ export const teacherStorageService = {
     const completedChapters = Array.from(new Set([...baseProg.completedChapters, 'bab5']));
     const updatedProg: StudentLearningProgress = {
       ...baseProg,
+      uid,
       studentName: data.studentName,
       email: data.email || data.user?.email || baseProg.email,
+      kelas: data.kelas || baseProg.kelas,
       visitedSections,
       completedChapters,
+      unlockedChapters: deriveUnlockedChapters({
+        formativeScores: baseProg.formativeScores,
+        unlockedChapters: [...(baseProg.unlockedChapters || []), 'bab5'],
+      }),
       progressPercent: Math.min(
         100,
         Math.round((visitedSections.length / TOTAL_LEARNING_MILESTONES) * 100)
@@ -943,6 +1177,31 @@ export const teacherStorageService = {
   },
 
   // ================= 7. SINKRONISASI CLOUD FIRESTORE =================
+  async flushUserRecordsToFirestore(user: UserProfile | null | undefined): Promise<void> {
+    if (!db || !user?.isLoggedIn || user.role !== 'siswa') return;
+    const uid = user.uid || `usr-${user.email.toLowerCase()}`;
+    const student = this.getStudentRecordForUser(uid, user.email);
+    if (student) {
+      void firestoreSet('students', student.id, student);
+    }
+    const progress = this.getStudentProgress(uid, user.email);
+    if (progress) {
+      void firestoreSet('student_progress', progress.uid, progress);
+    }
+    const grade = this.getGrades().find((g) => g.studentId === uid);
+    if (grade) {
+      void firestoreSet('grades', grade.studentId, grade);
+    }
+    const userSubs = this.getSubmissions().filter(
+      (s) =>
+        s.studentId === uid ||
+        (s.email && user.email && s.email.toLowerCase() === user.email.toLowerCase())
+    );
+    userSubs.slice(0, 20).forEach((sub) => {
+      void firestoreSet('submissions', sub.id, sub);
+    });
+  },
+
   async syncAllFromFirestore(): Promise<void> {
     if (!db) return;
     try {
@@ -972,22 +1231,13 @@ export const teacherStorageService = {
       const remoteActivities = activitiesSnap.docs.map((d) => d.data() as TeacherActivity);
 
       if (remoteStudents.length > 0) {
-        safeSet(
-          KEYS.STUDENTS,
-          mergeByKey(this.getStudents(), remoteStudents, (s) => s.id)
-        );
+        safeSet(KEYS.STUDENTS, mergeStudentsSmart(this.getStudents(), remoteStudents));
       }
       if (remoteGrades.length > 0) {
-        safeSet(
-          KEYS.GRADES,
-          mergeByKey(this.getGrades(), remoteGrades, (g) => g.studentId)
-        );
+        safeSet(KEYS.GRADES, mergeGradesSmart(this.getGrades(), remoteGrades));
       }
       if (remoteProgress.length > 0) {
-        safeSet(
-          KEYS.PROGRESS,
-          mergeByKey(this.getAllProgress(), remoteProgress, (p) => p.uid)
-        );
+        safeSet(KEYS.PROGRESS, mergeProgressSmart(this.getAllProgress(), remoteProgress));
       }
       if (remoteSubmissions.length > 0) {
         const mergedSubs = mergeByKey(this.getSubmissions(), remoteSubmissions, (s) => s.id);
@@ -1012,6 +1262,79 @@ export const teacherStorageService = {
     } catch (err) {
       console.warn('Sinkronisasi Firestore Panel Guru tidak tersedia (menggunakan cache lokal):', err);
     }
+  },
+
+  subscribeToFirestoreRealtime(onUpdate?: () => void): () => void {
+    if (!db) return () => {};
+    const unsubs: Array<() => void> = [];
+    const notify = () => {
+      emitDataUpdated();
+      onUpdate?.();
+    };
+
+    try {
+      unsubs.push(
+        onSnapshot(collection(db, 'students'), (snap) => {
+          const remote = snap.docs.map((d) => d.data() as StudentItem);
+          if (remote.length > 0) {
+            safeSet(KEYS.STUDENTS, mergeStudentsSmart(this.getStudents(), remote));
+            notify();
+          }
+        }, () => {})
+      );
+      unsubs.push(
+        onSnapshot(collection(db, 'student_progress'), (snap) => {
+          const remote = snap.docs.map((d) => d.data() as StudentLearningProgress);
+          if (remote.length > 0) {
+            safeSet(KEYS.PROGRESS, mergeProgressSmart(this.getAllProgress(), remote));
+            notify();
+          }
+        }, () => {})
+      );
+      unsubs.push(
+        onSnapshot(collection(db, 'grades'), (snap) => {
+          const remote = snap.docs.map((d) => d.data() as StudentGrade);
+          if (remote.length > 0) {
+            safeSet(KEYS.GRADES, mergeGradesSmart(this.getGrades(), remote));
+            notify();
+          }
+        }, () => {})
+      );
+      unsubs.push(
+        onSnapshot(collection(db, 'submissions'), (snap) => {
+          const remote = snap.docs.map((d) => d.data() as StudentSubmission);
+          if (remote.length > 0) {
+            const mergedSubs = mergeByKey(this.getSubmissions(), remote, (s) => s.id);
+            mergedSubs.sort((a, b) => (b.submittedAt || '').localeCompare(a.submittedAt || ''));
+            safeSet(KEYS.SUBMISSIONS, mergedSubs);
+            notify();
+          }
+        }, () => {})
+      );
+      unsubs.push(
+        onSnapshot(collection(db, 'questions'), (snap) => {
+          const remote = snap.docs.map((d) => d.data() as QuestionItem);
+          if (remote.length > 0) {
+            const mergedQ = mergeByKey(this.getQuestions(), remote, (q) => String(q.id));
+            mergedQ.sort((a, b) => a.order - b.order);
+            safeSet(KEYS.QUESTIONS, mergedQ);
+            notify();
+          }
+        }, () => {})
+      );
+    } catch (err) {
+      console.warn('Listener real-time Firestore dilewati:', err);
+    }
+
+    return () => {
+      unsubs.forEach((unsub) => {
+        try {
+          unsub();
+        } catch {
+          // ignore
+        }
+      });
+    };
   },
 
   // ================= 8. KOSONGKAN SEMUA DATA LOKAL (CLEAR) =================

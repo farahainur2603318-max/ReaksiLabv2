@@ -851,20 +851,18 @@ export const Chapter4: React.FC<Chapter4Props> = ({
                       <div className="score-text">
                         <strong>
                           Skor Evaluasi Formatif Bab 4: {quizScore} / 100{' '}
-                          {quizScore >= 75 ? '🎉 (TUNTAS)' : '📚 (PERLU PENGUATAN)'}
+                          {quizScore >= 75 ? '🎉 (TUNTAS)' : '📚 (BELUM TUNTAS)'}
                         </strong>
                         <p>
-                          {quizScore === 100
-                            ? 'Luar biasa! Anda menguasai seluruh materi penutup Bab 4: persamaan laju, analisis tabel & grafik, orde reaksi, hingga penentuan hukum laju empiris.'
-                            : quizScore >= 75
-                              ? `Bagus sekali! Anda telah mencapai ketuntasan KKTP.${
-                                  weakTopics.length > 0
-                                    ? ` Tinjau kembali pembahasan pada: ${weakTopics.join(', ')}.`
-                                    : ''
-                                }`
-                              : `Anda perlu meninjau kembali pembahasan pada: ${weakTopics.join(
-                                  ', ',
-                                )}. Pelajari langkah perhitungan pada pembahasan di atas lalu ulangi evaluasi dengan soal teracak baru.`}
+                          {quizScore >= 75
+                            ? `Selamat! Anda mencapai nilai minimal 75 dan akses Bab 5 (Evaluasi Pembelajaran) telah dibuka otomatis.${
+                                weakTopics.length > 0
+                                  ? ` Tinjau kembali pembahasan pada: ${weakTopics.join(', ')}.`
+                                  : ''
+                              }`
+                            : `Nilai belum mencapai batas minimal 75 sehingga Bab 5 masih terkunci. Pelajari kembali pembahasan pada: ${weakTopics.join(
+                                ', ',
+                              )} lalu ulangi evaluasi hingga mencapai minimal 75.`}
                         </p>
                       </div>
                     </div>

@@ -5,6 +5,8 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
 import {
   getAuth,
+  browserSessionPersistence,
+  setPersistence,
   GoogleAuthProvider,
   signInWithPopup,
   signInWithEmailAndPassword,
@@ -49,6 +51,17 @@ let appInstance: FirebaseApp | null = null;
 let authInstance: Auth | null = null;
 let dbInstance: Firestore | null = null;
 let isInitialized = false;
+let persistencePromise: Promise<void> | null = null;
+
+export const ensureSessionPersistence = async (): Promise<void> => {
+  if (!authInstance || !isInitialized) return;
+  if (!persistencePromise) {
+    persistencePromise = setPersistence(authInstance, browserSessionPersistence).catch((err) => {
+      console.warn('Session persistence fallback:', err);
+    });
+  }
+  await persistencePromise;
+};
 
 try {
   if (firebaseConfig.apiKey && firebaseConfig.apiKey.length > 10) {
@@ -56,6 +69,7 @@ try {
     authInstance = getAuth(appInstance);
     dbInstance = getFirestore(appInstance);
     isInitialized = true;
+    void ensureSessionPersistence();
   } else {
     console.warn('Firebase API Key belum terkonfigurasi. Mode fallback lokal aktif.');
   }
@@ -429,6 +443,7 @@ export const signInWithGoogle = async (
   }
 
   try {
+    await ensureSessionPersistence();
     const result = await signInWithPopup(authInstance, googleProvider);
     if (requestedRole === 'guru') {
       await verifyGuruAccessForUser(result.user, teacherPassword);
@@ -486,6 +501,7 @@ export const signInWithEmail = async (
   }
 
   try {
+    await ensureSessionPersistence();
     const result = await signInWithEmailAndPassword(authInstance, email, pass);
     if (requestedRole === 'guru') {
       await verifyGuruAccessForUser(result.user, teacherPassword);
@@ -542,6 +558,7 @@ export const registerWithEmail = async (
     identityCompleted: false,
   });
   try {
+    await ensureSessionPersistence();
     const result = await createUserWithEmailAndPassword(authInstance, normalizedEmail, pass);
     writeLocalAccountRegistry(result.user.uid, {
       kelas,

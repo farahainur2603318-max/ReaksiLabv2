@@ -1721,11 +1721,11 @@ export const Chapter1: React.FC<Chapter1Props> = ({ currentUser, onBackToHome, o
                     <div className="score-summary">
                       <span className="score-number">{quizCorrectCount} / {CHAPTER_1_QUIZ.length}</span>
                       <div className="score-text">
-                        <strong>Capaian Skor Bab 1: {quizScore}% {quizScore >= 75 ? '🎉 (TUNTAS)' : '📚 (REMEDIAL)'}</strong>
+                        <strong>Capaian Skor Bab 1: {quizScore}% {quizScore >= 75 ? '🎉 (TUNTAS)' : '📚 (BELUM TUNTAS)'}</strong>
                         <p>
                           {quizScore >= 75
-                            ? 'Selamat! Anda telah memahami konsep dasar laju reaksi dengan sangat baik dan siap melanjutkan ke materi Bab 2.'
-                            : 'Pelajari kembali pembahasan ilmiah di atas pada nomor-nomor yang masih keliru untuk memperkuat pemahaman konsep Anda.'}
+                            ? 'Selamat! Anda mencapai nilai minimal 75. Akses Bab 2 telah dibuka otomatis dan tersimpan ke database.'
+                            : 'Nilai belum mencapai batas minimal 75. Bab 2 masih terkunci hingga Anda menyelesaikan evaluasi formatif Bab 1 dengan nilai minimal 75.'}
                         </p>
                       </div>
                     </div>

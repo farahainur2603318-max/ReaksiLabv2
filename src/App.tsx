@@ -4,10 +4,11 @@
  * Mengontrol autentikasi wajib akun terdaftar, navigasi Beranda, Bab 1–5, dan Panel Guru.
  */
 import React, { useState, useEffect, useRef } from 'react';
-import type { ViewMode, UserProfile } from './types';
+import type { ViewMode, UserProfile, StudentLearningProgress } from './types';
 import { AuthPage } from './components/auth/AuthPage';
 import { StudentIdentityModal } from './components/auth/StudentIdentityModal';
 import { isStudentIdentityComplete } from './utils/studentIdentity';
+import { getChapterLockStatus, type ChapterLockStatus } from './utils/chapterProgression';
 import {
   auth,
   onAuthStateChanged,
@@ -36,18 +37,35 @@ import { TeacherDashboard } from './components/teacher/TeacherDashboard';
 import { Footer } from './components/Footer';
 import './App.css';
 
+const TAB_USER_PROFILE_KEY = 'reaksilab_tab_user_profile_v2';
+
+function saveTabUserProfile(user: UserProfile | null): void {
+  try {
+    if (!user) {
+      sessionStorage.removeItem(TAB_USER_PROFILE_KEY);
+    } else {
+      sessionStorage.setItem(TAB_USER_PROFILE_KEY, JSON.stringify(user));
+    }
+    // Pastikan sisa profil global lama tidak menyebabkan konflik sesi lintas tab
+    localStorage.removeItem('reaksilab_user_profile');
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function loadValidStoredUser(): UserProfile | null {
   try {
-    const saved = localStorage.getItem('reaksilab_user_profile');
+    localStorage.removeItem('reaksilab_user_profile');
+    const saved = sessionStorage.getItem(TAB_USER_PROFILE_KEY);
     if (!saved) return null;
     const parsed = JSON.parse(saved) as Partial<UserProfile>;
     if (!parsed || !parsed.isLoggedIn || (parsed.role !== 'siswa' && parsed.role !== 'guru')) {
-      localStorage.removeItem('reaksilab_user_profile');
+      sessionStorage.removeItem(TAB_USER_PROFILE_KEY);
       return null;
     }
     if (parsed.role === 'guru' && !getStoredTeacherSession(parsed.uid)) {
       // Sesi guru baru wajib melalui verifikasi sandi khusus via backend
-      localStorage.removeItem('reaksilab_user_profile');
+      sessionStorage.removeItem(TAB_USER_PROFILE_KEY);
       return null;
     }
     return parsed as UserProfile;
@@ -71,56 +89,86 @@ export const App: React.FC = () => {
     loadValidStoredUser() ? 'home' : 'auth'
   );
   const [pendingLearningView, setPendingLearningView] = useState<ViewMode | null>(null);
+  const [lockedChapterPrompt, setLockedChapterPrompt] = useState<{
+    view: ViewMode;
+    title: string;
+    lockStatus: ChapterLockStatus;
+  } | null>(null);
+  const [studentProgress, setStudentProgress] = useState<StudentLearningProgress | null>(() => {
+    const u = loadValidStoredUser();
+    return u?.isLoggedIn ? teacherStorageService.getStudentProgress(u.uid, u.email) : null;
+  });
 
   const syncedUidRef = useRef<string | null>(null);
   const isLoggingOutRef = useRef<boolean>(false);
 
-  // Sinkronisasi sesi awal / akun yang baru login (cukup satu kali per UID aktif)
+  // Sinkronisasi sesi awal / akun yang baru login & pantau perubahan progres berurutan secara real-time
   useEffect(() => {
     if (!currentUser?.isLoggedIn) {
       syncedUidRef.current = null;
       return;
     }
-    const uidKey = currentUser.uid || currentUser.email;
-    if (syncedUidRef.current === uidKey) return;
-    syncedUidRef.current = uidKey;
-
-    teacherStorageService.syncLoggedInUser(currentUser);
-    void teacherStorageService.syncAllFromFirestore().then(() => {
-      const syncedStudent = teacherStorageService.getStudentRecordForUser(
+    const refreshStudentProgress = () => {
+      const nextProg = teacherStorageService.getStudentProgress(
         currentUser.uid,
         currentUser.email
       );
-      if (syncedStudent?.identityCompleted && syncedStudent.kelas) {
-        setCurrentUser((prev) => {
-          if (!prev || (prev.uid !== syncedStudent.id && prev.email !== syncedStudent.email)) {
-            return prev;
-          }
-          if (
-            prev.identityCompleted &&
-            prev.name === syncedStudent.name &&
-            prev.kelas === syncedStudent.kelas
-          ) {
-            return prev;
-          }
-          const updated: UserProfile = {
-            ...prev,
-            name: syncedStudent.name || prev.name,
-            kelas: syncedStudent.kelas,
-            identityCompleted: true,
-          };
-          try {
-            localStorage.setItem('reaksilab_user_profile', JSON.stringify(updated));
-          } catch {
-            // ignore
-          }
-          return updated;
-        });
+      setStudentProgress(nextProg);
+    };
+
+    const uidKey = `${currentUser.uid || currentUser.email}:${currentUser.role}`;
+    if (syncedUidRef.current !== uidKey) {
+      syncedUidRef.current = uidKey;
+      teacherStorageService.syncLoggedInUser(currentUser);
+      void teacherStorageService.flushUserRecordsToFirestore(currentUser);
+      void teacherStorageService.syncAllFromFirestore().then(() => {
+        const syncedStudent = teacherStorageService.getStudentRecordForUser(
+          currentUser.uid,
+          currentUser.email
+        );
+        if (syncedStudent?.identityCompleted && syncedStudent.kelas) {
+          setCurrentUser((prev) => {
+            if (!prev || (prev.uid !== syncedStudent.id && prev.email !== syncedStudent.email)) {
+              return prev;
+            }
+            if (
+              prev.identityCompleted &&
+              prev.name === syncedStudent.name &&
+              prev.kelas === syncedStudent.kelas
+            ) {
+              return prev;
+            }
+            const updated: UserProfile = {
+              ...prev,
+              name: syncedStudent.name || prev.name,
+              kelas: syncedStudent.kelas,
+              identityCompleted: true,
+            };
+            saveTabUserProfile(updated);
+            return updated;
+          });
+        }
+        refreshStudentProgress();
+      });
+    }
+
+    const unsubscribeRealtime = teacherStorageService.subscribeToFirestoreRealtime(refreshStudentProgress);
+    const onStorageSync = (e: StorageEvent) => {
+      if (e.key && e.key.startsWith('reaksilab_')) {
+        refreshStudentProgress();
       }
-    });
+    };
+    window.addEventListener('reaksilab-data-updated', refreshStudentProgress);
+    window.addEventListener('storage', onStorageSync);
+
+    return () => {
+      unsubscribeRealtime();
+      window.removeEventListener('reaksilab-data-updated', refreshStudentProgress);
+      window.removeEventListener('storage', onStorageSync);
+    };
   }, [currentUser]);
 
-  // Sinkronisasi status autentikasi real-time dari Firebase tanpa memblokir perpindahan halaman
+  // Sinkronisasi status autentikasi per-tab dari Firebase tanpa memblokir tab/pengguna lain
   useEffect(() => {
     let isActive = true;
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
@@ -135,7 +183,7 @@ export const App: React.FC = () => {
       let fallbackName: string | undefined;
       let fallbackIdentityCompleted = false;
       try {
-        const saved = localStorage.getItem('reaksilab_user_profile');
+        const saved = sessionStorage.getItem(TAB_USER_PROFILE_KEY);
         if (saved) {
           const parsed = JSON.parse(saved) as Partial<UserProfile>;
           if (parsed.uid === firebaseUser.uid) {
@@ -153,7 +201,7 @@ export const App: React.FC = () => {
         firebaseUser.email || undefined
       );
 
-      // Peran guru hanya berlaku jika sesi backend guru terverifikasi aktif di sessionStorage
+      // Peran guru hanya berlaku jika sesi backend guru terverifikasi aktif di sessionStorage tab ini
       const resolvedRole: 'siswa' | 'guru' = pendingMeta?.role
         ? pendingMeta.role
         : resolveActiveSessionRole(firebaseUser.uid);
@@ -202,11 +250,7 @@ export const App: React.FC = () => {
       });
       setCurrentView((prev) => (prev === 'auth' ? 'home' : prev));
 
-      try {
-        localStorage.setItem('reaksilab_user_profile', JSON.stringify(profile));
-      } catch {
-        // ignore
-      }
+      saveTabUserProfile(profile);
       void persistUserAccountMeta(profile);
     });
 
@@ -239,6 +283,18 @@ export const App: React.FC = () => {
       setPendingLearningView(view);
       return;
     }
+    const latestProgress = currentUser
+      ? teacherStorageService.getStudentProgress(currentUser.uid, currentUser.email) || studentProgress
+      : null;
+    const lockStatus = getChapterLockStatus(view, currentUser, latestProgress);
+    if (lockStatus.locked) {
+      setLockedChapterPrompt({
+        view,
+        title: LEARNING_VIEW_LABELS[view] || view,
+        lockStatus,
+      });
+      return;
+    }
     setCurrentView(view);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -258,17 +314,25 @@ export const App: React.FC = () => {
     });
     teacherStorageService.saveStudentIdentity(finalProfile);
     setCurrentUser(finalProfile);
-    try {
-      localStorage.setItem('reaksilab_user_profile', JSON.stringify(finalProfile));
-    } catch {
-      // ignore
-    }
+    saveTabUserProfile(finalProfile);
     return finalProfile;
   };
 
   const handleContinueAfterWelcome = () => {
     const destination = pendingLearningView || 'bab1';
     setPendingLearningView(null);
+    const latestProgress = currentUser
+      ? teacherStorageService.getStudentProgress(currentUser.uid, currentUser.email) || studentProgress
+      : null;
+    const lockStatus = getChapterLockStatus(destination, currentUser, latestProgress);
+    if (lockStatus.locked) {
+      setLockedChapterPrompt({
+        view: destination,
+        title: LEARNING_VIEW_LABELS[destination] || destination,
+        lockStatus,
+      });
+      return;
+    }
     setCurrentView(destination);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -276,6 +340,7 @@ export const App: React.FC = () => {
   const handleLoginSuccess = (user: UserProfile) => {
     isLoggingOutRef.current = false;
     setPendingLearningView(null);
+    setLockedChapterPrompt(null);
     const dbStudent =
       user.role === 'siswa'
         ? teacherStorageService.getStudentRecordForUser(user.uid, user.email)
@@ -290,11 +355,12 @@ export const App: React.FC = () => {
           }
         : user;
     setCurrentUser(hydratedUser);
-    try {
-      localStorage.setItem('reaksilab_user_profile', JSON.stringify(hydratedUser));
-    } catch {
-      // localStorage handling
-    }
+    setStudentProgress(
+      hydratedUser.isLoggedIn
+        ? teacherStorageService.getStudentProgress(hydratedUser.uid, hydratedUser.email)
+        : null
+    );
+    saveTabUserProfile(hydratedUser);
     setCurrentView('home');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -303,17 +369,15 @@ export const App: React.FC = () => {
     isLoggingOutRef.current = true;
     syncedUidRef.current = null;
     setPendingLearningView(null);
+    setLockedChapterPrompt(null);
+    setStudentProgress(null);
     try {
       await logoutFromFirebase();
     } catch {
       // ignore
     }
     setCurrentUser(null);
-    try {
-      localStorage.removeItem('reaksilab_user_profile');
-    } catch {
-      // localStorage handling
-    }
+    saveTabUserProfile(null);
     setCurrentView('auth');
     window.scrollTo({ top: 0, behavior: 'smooth' });
     isLoggingOutRef.current = false;
@@ -341,6 +405,10 @@ export const App: React.FC = () => {
   };
 
   const isAuthenticated = Boolean(currentUser?.isLoggedIn);
+  const bab2Unlocked = !getChapterLockStatus('bab2', currentUser, studentProgress).locked;
+  const bab3Unlocked = !getChapterLockStatus('bab3', currentUser, studentProgress).locked;
+  const bab4Unlocked = !getChapterLockStatus('bab4', currentUser, studentProgress).locked;
+  const bab5Unlocked = !getChapterLockStatus('bab5', currentUser, studentProgress).locked;
 
   return (
     <div className="app-layout">
@@ -349,6 +417,7 @@ export const App: React.FC = () => {
           currentView={currentView}
           onNavigate={handleNavigate}
           currentUser={currentUser}
+          studentProgress={studentProgress}
           onLogout={handleLogout}
         />
       )}
@@ -367,14 +436,24 @@ export const App: React.FC = () => {
               onViewRoadmap={handleScrollToRoadmap}
             />
             <ThreeLevelsSection />
-            <ModuleRoadmap onOpenModule={(viewKey) => handleNavigate(viewKey)} isFullPage={false} />
+            <ModuleRoadmap
+              onOpenModule={(viewKey) => handleNavigate(viewKey)}
+              isFullPage={false}
+              currentUser={currentUser}
+              studentProgress={studentProgress}
+            />
             <CtaSection onStartExploration={() => handleNavigate('bab1')} />
           </div>
         )}
 
         {isAuthenticated && currentView === 'roadmap' && (
           <div className="view-pane view-roadmap animate-fade-in">
-            <ModuleRoadmap onOpenModule={(viewKey) => handleNavigate(viewKey)} isFullPage={true} />
+            <ModuleRoadmap
+              onOpenModule={(viewKey) => handleNavigate(viewKey)}
+              isFullPage={true}
+              currentUser={currentUser}
+              studentProgress={studentProgress}
+            />
           </div>
         )}
 
@@ -388,7 +467,7 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {isAuthenticated && currentView === 'bab2' && (
+        {isAuthenticated && currentView === 'bab2' && bab2Unlocked && (
           <div className="view-pane view-bab2 animate-fade-in">
             <Chapter2
               currentUser={currentUser}
@@ -399,7 +478,7 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {isAuthenticated && currentView === 'bab3' && (
+        {isAuthenticated && currentView === 'bab3' && bab3Unlocked && (
           <div className="view-pane view-bab3 animate-fade-in">
             <Chapter3
               currentUser={currentUser}
@@ -410,7 +489,7 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {isAuthenticated && currentView === 'bab4' && (
+        {isAuthenticated && currentView === 'bab4' && bab4Unlocked && (
           <div className="view-pane view-bab4 animate-fade-in">
             <Chapter4
               currentUser={currentUser}
@@ -421,7 +500,7 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {isAuthenticated && currentView === 'bab5' && (
+        {isAuthenticated && currentView === 'bab5' && bab5Unlocked && (
           <div className="view-pane view-bab5 animate-fade-in">
             <Chapter5
               currentUser={currentUser}
@@ -459,6 +538,73 @@ export const App: React.FC = () => {
           onContinueLearning={handleContinueAfterWelcome}
           onCancel={() => setPendingLearningView(null)}
         />
+      )}
+
+      {isAuthenticated && lockedChapterPrompt && (
+        <div
+          className="student-identity-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="locked-chapter-modal-title"
+          onClick={() => setLockedChapterPrompt(null)}
+        >
+          <div
+            className="student-identity-dialog locked-chapter-dialog animate-fade-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="identity-welcome-pane">
+              <div className="locked-padlock-icon" aria-hidden="true">🔒</div>
+              <span className="identity-eyebrow locked-eyebrow">AKSES BERURUTAN</span>
+              <h2 id="locked-chapter-modal-title" className="identity-welcome-title">
+                {lockedChapterPrompt.title} Terkunci
+              </h2>
+              <p className="identity-welcome-desc">
+                {lockedChapterPrompt.lockStatus.requirementText}
+                {typeof lockedChapterPrompt.lockStatus.currentScore === 'number' && (
+                  <>
+                    <br />
+                    <strong>
+                      Nilai tertinggi Anda saat ini: {lockedChapterPrompt.lockStatus.currentScore} /{' '}
+                      {lockedChapterPrompt.lockStatus.requiredScore}
+                    </strong>
+                  </>
+                )}
+              </p>
+              <div className="identity-modal-actions">
+                <button
+                  type="button"
+                  className="btn-identity-cancel"
+                  onClick={() => setLockedChapterPrompt(null)}
+                >
+                  Tutup
+                </button>
+                {lockedChapterPrompt.lockStatus.prerequisiteChapter && (
+                  <button
+                    type="button"
+                    className="btn-auth-submit identity-submit-btn"
+                    onClick={() => {
+                      const prev = lockedChapterPrompt.lockStatus.prerequisiteChapter!;
+                      setLockedChapterPrompt(null);
+                      handleNavigate(prev);
+                    }}
+                  >
+                    <span>
+                      Buka{' '}
+                      {lockedChapterPrompt.lockStatus.prerequisiteChapter === 'bab1'
+                        ? 'Bab 1'
+                        : lockedChapterPrompt.lockStatus.prerequisiteChapter === 'bab2'
+                        ? 'Bab 2'
+                        : lockedChapterPrompt.lockStatus.prerequisiteChapter === 'bab3'
+                        ? 'Bab 3'
+                        : 'Bab 4'}
+                    </span>
+                    <span className="btn-arrow" aria-hidden="true">→</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -5,16 +5,28 @@
  * dilengkapi logo interaktif, selektor modul, dan status akses terbuka.
  */
 import React from 'react';
-import type { ViewMode, UserProfile } from '../types';
+import type { ViewMode, UserProfile, StudentLearningProgress } from '../types';
+import { getChapterLockStatus } from '../utils/chapterProgression';
 
 interface NavbarProps {
   currentView: ViewMode;
   onNavigate: (view: ViewMode) => void;
   currentUser?: UserProfile | null;
+  studentProgress?: StudentLearningProgress | null;
   onLogout?: () => void;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate, currentUser, onLogout }) => {
+export const Navbar: React.FC<NavbarProps> = ({
+  currentView,
+  onNavigate,
+  currentUser,
+  studentProgress,
+  onLogout,
+}) => {
+  const bab2Locked = getChapterLockStatus('bab2', currentUser, studentProgress).locked;
+  const bab3Locked = getChapterLockStatus('bab3', currentUser, studentProgress).locked;
+  const bab4Locked = getChapterLockStatus('bab4', currentUser, studentProgress).locked;
+  const bab5Locked = getChapterLockStatus('bab5', currentUser, studentProgress).locked;
   return (
     <header className="modern-navbar" role="banner">
       <div className="navbar-inner">
@@ -69,10 +81,18 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate, current
               <option value="home">🏠 Beranda Utama</option>
               <option value="roadmap">🗺️ Peta 5 Modul Belajar</option>
               <option value="bab1">🧪 Bab 1: Mengenal Laju Reaksi</option>
-              <option value="bab2">⚛️ Bab 2: Teori Tumbukan & Ea</option>
-              <option value="bab3">🔬 Bab 3: Faktor Laju</option>
-              <option value="bab4">📊 Bab 4: Analisis Data & Hukum Laju</option>
-              <option value="bab5">📝 Bab 5: Evaluasi Pembelajaran</option>
+              <option value="bab2">
+                {bab2Locked ? '🔒 Bab 2: Teori Tumbukan & Ea (Terkunci)' : '⚛️ Bab 2: Teori Tumbukan & Ea'}
+              </option>
+              <option value="bab3">
+                {bab3Locked ? '🔒 Bab 3: Faktor Laju (Terkunci)' : '🔬 Bab 3: Faktor Laju'}
+              </option>
+              <option value="bab4">
+                {bab4Locked ? '🔒 Bab 4: Analisis Data & Hukum Laju (Terkunci)' : '📊 Bab 4: Analisis Data & Hukum Laju'}
+              </option>
+              <option value="bab5">
+                {bab5Locked ? '🔒 Bab 5: Evaluasi Pembelajaran (Terkunci)' : '📝 Bab 5: Evaluasi Pembelajaran'}
+              </option>
               {currentUser?.role === 'guru' && (
                 <option value="teacherdashboard">👨‍🏫 Panel Guru (Teacher Dashboard)</option>
               )}

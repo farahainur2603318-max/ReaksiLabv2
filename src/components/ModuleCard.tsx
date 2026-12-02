@@ -13,12 +13,15 @@
  */
 import React from 'react';
 import type { ModuleItem, ViewMode } from '../types';
+import type { ChapterLockStatus } from '../utils/chapterProgression';
 
 interface ModuleCardProps {
   module: ModuleItem;
   onOpenModule: (viewKey: ViewMode) => void;
   index: number;
   totalCount?: number;
+  lockStatus?: ChapterLockStatus;
+  completedScore?: number;
 }
 
 // Komponen Ikon Kimia Digital Berbasis Vektor SVG Khusus Tiap Bab
@@ -80,14 +83,22 @@ const ModuleSvgIcon: React.FC<{ chapterNumber: string; color: string }> = ({ cha
   }
 };
 
-export const ModuleCard: React.FC<ModuleCardProps> = ({ module, onOpenModule, index, totalCount = 5 }) => {
+export const ModuleCard: React.FC<ModuleCardProps> = ({
+  module,
+  onOpenModule,
+  index,
+  totalCount = 5,
+  lockStatus,
+  completedScore,
+}) => {
   const accent = module.accentColor || '#2563EB';
+  const isLocked = Boolean(lockStatus?.locked);
 
   return (
     <article
-      className="modern-module-card"
+      className={`modern-module-card ${isLocked ? 'module-card-locked' : ''}`}
       style={{ '--card-accent': accent } as React.CSSProperties}
-      aria-label={`${module.chapter}: ${module.title}`}
+      aria-label={`${module.chapter}: ${module.title}${isLocked ? ' (Terkunci)' : ''}`}
     >
       {/* Top Accent Bar Indikator Warna Khas */}
       <div className="card-top-accent-bar" style={{ backgroundColor: accent }} />
@@ -134,24 +145,57 @@ export const ModuleCard: React.FC<ModuleCardProps> = ({ module, onOpenModule, in
             </ul>
           </div>
         )}
+        {/* Informasi Persyaratan Penguncian Berurutan */}
+        {isLocked && lockStatus?.requirementText && (
+          <div className="module-lock-requirement-box" role="note">
+            <span className="lock-req-icon" aria-hidden="true">🔒</span>
+            <div className="lock-req-copy">
+              <strong>Bab Terkunci</strong>
+              <p>{lockStatus.requirementText}</p>
+              {typeof lockStatus.currentScore === 'number' && (
+                <span className="lock-req-current">
+                  Nilai saat ini: {lockStatus.currentScore} / {lockStatus.requiredScore}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Footer Kartu: Status Akses & Tombol Navigasi */}
       <div className="card-bottom-actions">
-        <div className="module-access-status">
-          <span className="status-dot-active" aria-hidden="true"></span>
-          <span className="status-text">{module.badgeText || 'Terbuka • Siap Akses'}</span>
+        <div className={`module-access-status ${isLocked ? 'locked' : ''}`}>
+          {isLocked ? (
+            <>
+              <span className="status-lock-icon" aria-hidden="true">🔒</span>
+              <span className="status-text">Terkunci • Butuh Skor ≥ {lockStatus?.requiredScore || 75}</span>
+            </>
+          ) : typeof completedScore === 'number' && completedScore >= 75 ? (
+            <>
+              <span className="status-dot-active" aria-hidden="true"></span>
+              <span className="status-text">Tuntas • Skor Formatif: {completedScore}</span>
+            </>
+          ) : (
+            <>
+              <span className="status-dot-active" aria-hidden="true"></span>
+              <span className="status-text">{module.badgeText || 'Terbuka • Siap Akses'}</span>
+            </>
+          )}
         </div>
 
         <button
           type="button"
-          className="btn-module-learn"
+          className={`btn-module-learn ${isLocked ? 'is-locked' : ''}`}
           onClick={() => onOpenModule(module.viewKey)}
-          aria-label={`Pelajari ${module.chapter}: ${module.title}`}
+          aria-label={
+            isLocked
+              ? `${module.chapter} terkunci: ${lockStatus?.requirementText || ''}`
+              : `Pelajari ${module.chapter}: ${module.title}`
+          }
           style={{ '--btn-accent': accent } as React.CSSProperties}
         >
-          <span>Pelajari Bab Ini</span>
-          <span className="btn-arrow" aria-hidden="true">→</span>
+          <span>{isLocked ? '🔒 Terkunci' : 'Pelajari Bab Ini'}</span>
+          <span className="btn-arrow" aria-hidden="true">{isLocked ? 'ℹ' : '→'}</span>
         </button>
       </div>
     </article>

@@ -2136,11 +2136,11 @@ export const Chapter2: React.FC<Chapter2Props> = ({ currentUser, onBackToHome, o
                     <div className="score-summary">
                       <span className="score-number">{quizCorrectCount} / {CHAPTER_2_QUIZ.length}</span>
                       <div className="score-text">
-                        <strong>Capaian Skor Bab 2: {quizScore}% {quizScore >= 75 ? '🎉 (TUNTAS)' : '📚 (REMEDIAL)'}</strong>
+                        <strong>Capaian Skor Bab 2: {quizScore}% {quizScore >= 75 ? '🎉 (TUNTAS)' : '📚 (BELUM TUNTAS)'}</strong>
                         <p>
                           {quizScore >= 75
-                            ? 'Selamat! Anda telah menguasai konsep teori tumbukan dan energi aktivasi dengan sangat baik dan siap melangkah ke Bab 3 (Faktor Laju Reaksi).'
-                            : 'Pelajari kembali pembahasan ilmiah di atas pada nomor-nomor yang masih keliru untuk memperkuat pemahaman konsep Anda sebelum mengulang kuis.'}
+                            ? 'Selamat! Anda mencapai nilai minimal 75. Akses Bab 3 (Faktor Laju) telah dibuka otomatis dan tersimpan ke database.'
+                            : 'Nilai belum mencapai batas minimal 75. Bab 3 masih terkunci hingga Anda menyelesaikan evaluasi formatif Bab 2 dengan nilai minimal 75.'}
                         </p>
                       </div>
                     </div>

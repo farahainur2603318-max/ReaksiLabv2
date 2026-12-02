@@ -35,6 +35,7 @@ export interface StudentLearningProgress {
   kelas: string;
   visitedSections: string[];
   completedChapters: string[];
+  unlockedChapters?: string[];
   progressPercent: number;
   formativeScores: Partial<Record<'bab1' | 'bab2' | 'bab3' | 'bab4', FormativeScoreRecord>>;
   finalEvalScore?: FormativeScoreRecord;

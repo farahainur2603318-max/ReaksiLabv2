@@ -12,16 +12,24 @@
  * - Bagian Penutup Ajakan Belajar ("Mulai Perjalanan Belajarmu!" -> "Mulai dari Bab 1")
  */
 import React from 'react';
-import type { ViewMode } from '../types';
+import type { ViewMode, UserProfile, StudentLearningProgress } from '../types';
 import { MODULES_DATA } from '../data/modulesData';
 import { ModuleCard } from './ModuleCard';
+import { getChapterLockStatus } from '../utils/chapterProgression';
 
 interface ModuleRoadmapProps {
   onOpenModule: (viewKey: ViewMode) => void;
   isFullPage?: boolean;
+  currentUser?: UserProfile | null;
+  studentProgress?: StudentLearningProgress | null;
 }
 
-export const ModuleRoadmap: React.FC<ModuleRoadmapProps> = ({ onOpenModule, isFullPage = false }) => {
+export const ModuleRoadmap: React.FC<ModuleRoadmapProps> = ({
+  onOpenModule,
+  isFullPage = false,
+  currentUser,
+  studentProgress,
+}) => {
   return (
     <section
       id="peta-modul"
@@ -168,15 +176,29 @@ export const ModuleRoadmap: React.FC<ModuleRoadmapProps> = ({ onOpenModule, isFu
       {/* ================= 4. GRID LIMA KARTU MODUL ================= */}
       <div className="roadmap-grid-wrapper">
         <div className="modern-modules-grid">
-          {MODULES_DATA.map((moduleItem, index) => (
-            <ModuleCard
-              key={moduleItem.id}
-              module={moduleItem}
-              index={index}
-              totalCount={MODULES_DATA.length}
-              onOpenModule={onOpenModule}
-            />
-          ))}
+          {MODULES_DATA.map((moduleItem, index) => {
+            const lockStatus = getChapterLockStatus(
+              moduleItem.viewKey,
+              currentUser,
+              studentProgress
+            );
+            const chapterKey = moduleItem.viewKey as 'bab1' | 'bab2' | 'bab3' | 'bab4' | 'bab5';
+            const completedScore =
+              chapterKey === 'bab5'
+                ? studentProgress?.finalEvalScore?.score
+                : studentProgress?.formativeScores?.[chapterKey]?.score;
+            return (
+              <ModuleCard
+                key={moduleItem.id}
+                module={moduleItem}
+                index={index}
+                totalCount={MODULES_DATA.length}
+                onOpenModule={onOpenModule}
+                lockStatus={lockStatus}
+                completedScore={completedScore}
+              />
+            );
+          })}
         </div>
       </div>
 

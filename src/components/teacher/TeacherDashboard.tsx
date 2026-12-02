@@ -117,19 +117,31 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     };
   }, [hasLocalTeacherProof, currentUid, currentUser?.uid, onRevokeTeacherAccess]);
 
-  // Sinkronisasi otomatis saat Panel Guru dibuka & dengarkan pembaruan data real-time
+  // Sinkronisasi otomatis saat Panel Guru dibuka & dengarkan pembaruan data real-time lintas tab & perangkat
   useEffect(() => {
     let active = true;
+    let unsubscribeRealtime: () => void = () => {};
     if (currentUser?.role === 'guru' && sessionCheckStatus === 'verified') {
       void teacherStorageService.syncAllFromFirestore().then(() => {
         if (active) refreshData();
       });
+      unsubscribeRealtime = teacherStorageService.subscribeToFirestoreRealtime(() => {
+        if (active) refreshData();
+      });
     }
     const onDataUpdated = () => refreshData();
+    const onStorageSync = (e: StorageEvent) => {
+      if (e.key && e.key.startsWith('reaksilab_')) {
+        refreshData();
+      }
+    };
     window.addEventListener('reaksilab-data-updated', onDataUpdated);
+    window.addEventListener('storage', onStorageSync);
     return () => {
       active = false;
+      unsubscribeRealtime();
       window.removeEventListener('reaksilab-data-updated', onDataUpdated);
+      window.removeEventListener('storage', onStorageSync);
     };
   }, [currentUser?.role, sessionCheckStatus, refreshData]);
 

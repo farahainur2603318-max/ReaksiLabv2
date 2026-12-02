@@ -569,20 +569,18 @@ export const Chapter3: React.FC<Chapter3Props> = ({
                       <div className="score-text">
                         <strong>
                           Skor Evaluasi Formatif Bab 3: {quizScore} / 100{' '}
-                          {quizScore >= 75 ? '🎉 (TUNTAS)' : '📚 (PERLU PENGUATAN)'}
+                          {quizScore >= 75 ? '🎉 (TUNTAS)' : '📚 (BELUM TUNTAS)'}
                         </strong>
                         <p>
-                          {quizScore === 100
-                            ? 'Sempurna! Anda menguasai seluruh konsep, penerapan, dan analisis kontrol variabel pada 5 faktor laju reaksi.'
-                            : quizScore >= 75
-                              ? `Bagus sekali! Anda telah mencapai ketuntasan KKTP.${
-                                  weakTopics.length > 0
-                                    ? ` Cermati kembali pembahasan pada: ${weakTopics.join(', ')}.`
-                                    : ''
-                                }`
-                              : `Anda perlu meninjau kembali pembahasan pada: ${weakTopics.join(
-                                  ', ',
-                                )}. Baca pembahasan ilmiah setiap soal lalu ulangi evaluasi dengan urutan soal teracak baru.`}
+                          {quizScore >= 75
+                            ? `Selamat! Anda mencapai nilai minimal 75 dan akses Bab 4 telah dibuka otomatis.${
+                                weakTopics.length > 0
+                                  ? ` Cermati kembali pembahasan pada: ${weakTopics.join(', ')}.`
+                                  : ''
+                              }`
+                            : `Nilai belum mencapai batas minimal 75 sehingga Bab 4 masih terkunci. Tinjau kembali pembahasan pada: ${weakTopics.join(
+                                ', ',
+                              )} lalu ulangi evaluasi dengan urutan soal teracak baru.`}
                         </p>
                       </div>
                     </div>
