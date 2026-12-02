@@ -32,7 +32,7 @@ export const Hero: React.FC<HeroProps> = ({ onStartLearning, onViewRoadmap }) =>
           {/* Subheading Penjelasan */}
           <p className="hero-subheading">
             Pahami bagaimana dan mengapa reaksi kimia berlangsung dengan kecepatan berbeda
-            melalui eksperimen virtual, simulasi partikel, analisis grafik, dan proyek STEM.
+            melalui eksperimen virtual, simulasi partikel, analisis grafik, dan evaluasi komprehensif.
           </p>
 
           {/* Tombol Aksi Utama */}
@@ -52,9 +52,9 @@ export const Hero: React.FC<HeroProps> = ({ onStartLearning, onViewRoadmap }) =>
               type="button"
               className="btn-hero-secondary"
               onClick={onViewRoadmap}
-              aria-label="Jelajahi 6 Modul Pembelajaran"
+              aria-label="Jelajahi 5 Modul Pembelajaran"
             >
-              <span>Jelajahi 6 Modul</span>
+              <span>Jelajahi 5 Modul</span>
               <span className="btn-arrow" aria-hidden="true">↓</span>
             </button>
           </div>

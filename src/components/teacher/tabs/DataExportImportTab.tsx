@@ -157,7 +157,7 @@ export const DataExportImportTab: React.FC<DataExportImportTabProps> = ({
               }
             >
               <option value="all">Semua Komponen (Tugas, Kuis, Pre, Post, Ujian)</option>
-              <option value="posttest">Evaluasi Akhir Bab 6 Saja</option>
+              <option value="posttest">Evaluasi Akhir Bab 5 Saja</option>
               <option value="tugas">Tugas Terstruktur Saja</option>
               <option value="ujian">Ujian Sumatif Saja</option>
             </select>

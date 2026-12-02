@@ -1,26 +1,67 @@
 /**
  * components/chapters/Chapter5.tsx
- * Halaman Lengkap Bab 5: Proyek Investigasi STEM (Detektor Kekeruhan Berbasis Arduino)
+ * Halaman Lengkap Bab 5: Evaluasi Pembelajaran (15 Butir Soal Pilihan Ganda Bab 1–4)
+ *
+ * Fitur:
+ * - Menampilkan langsung 15 soal pilihan ganda (A–D) setelah judul halaman
+ * - Pengacakan urutan soal dan posisi opsi jawaban setiap pengulangan
+ * - Skor otomatis (0–100, KKTP 75), umpan balik capaian, pembahasan jawaban, dan tombol mengulang evaluasi
  */
 import React, { useState } from 'react';
-import { MODULE_5_SECTIONS } from '../../data/modulesData';
+import {
+  generateShuffledBab5Quiz,
+  type ChapterRefKey,
+  type ShuffledBab5QuizQuestion,
+} from './chapter5/chapter5Data';
 
 interface Chapter5Props {
   onBackToHome: () => void;
   onPrevChapter: () => void;
-  onNextChapter: () => void;
+  onJumpChapter: (chapterKey: ChapterRefKey) => void;
 }
 
-export const Chapter5: React.FC<Chapter5Props> = ({ onBackToHome, onPrevChapter, onNextChapter }) => {
-  const [activeSectionId, setActiveSectionId] = useState<string>('sec-5-1');
-  const [testStage, setTestStage] = useState<'awal' | 'tengah' | 'akhir'>('awal');
-  const [selectedCheck, setSelectedCheck] = useState<string | null>(null);
-  const [showExplanation, setShowExplanation] = useState<boolean>(false);
+export const Chapter5: React.FC<Chapter5Props> = ({
+  onBackToHome,
+  onPrevChapter,
+  onJumpChapter,
+}) => {
+  const [shuffledQuiz, setShuffledQuiz] = useState<ShuffledBab5QuizQuestion[]>(() =>
+    generateShuffledBab5Quiz(),
+  );
+  const [answers, setAnswers] = useState<Record<number, string>>({});
+  const [submitted, setSubmitted] = useState<boolean>(false);
+  const [attemptCount, setAttemptCount] = useState<number>(1);
 
-  const activeSection = MODULE_5_SECTIONS.find((sec) => sec.id === activeSectionId) || MODULE_5_SECTIONS[0];
+  const handleSelectAnswer = (qId: number, optionId: string) => {
+    if (submitted) return;
+    setAnswers((prev) => ({ ...prev, [qId]: optionId }));
+  };
+
+  const handleResetQuiz = () => {
+    setShuffledQuiz(generateShuffledBab5Quiz());
+    setAnswers({});
+    setSubmitted(false);
+    setAttemptCount((prev) => prev + 1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const totalQuestions = shuffledQuiz.length;
+  const correctCount = shuffledQuiz.reduce(
+    (acc, q) => acc + (answers[q.id] === q.correctOptionId ? 1 : 0),
+    0,
+  );
+  const scorePercent = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
+
+  const weakChapters = Array.from(
+    new Set(
+      shuffledQuiz
+        .filter((q) => answers[q.id] !== q.correctOptionId)
+        .map((q) => q.topicLabel),
+    ),
+  );
 
   return (
-    <div className="module-page-container">
+    <div className="module-page-container animate-fade-in">
       {/* Bilah Breadcrumb & Navigasi Kembali */}
       <div className="module-top-bar">
         <button
@@ -29,268 +70,172 @@ export const Chapter5: React.FC<Chapter5Props> = ({ onBackToHome, onPrevChapter,
           onClick={onBackToHome}
           aria-label="Kembali ke Beranda"
         >
-          ← Kembali ke Beranda & Peta Modul
+          ← Kembali ke Beranda &amp; Peta Modul
         </button>
         <span className="breadcrumb-current">
-          Beranda / <strong>Bab 5: Proyek Investigasi STEM (Detektor Kekeruhan)</strong>
+          Beranda / <strong>Bab 5: Evaluasi Pembelajaran</strong>
         </span>
       </div>
 
       <section className="labsheet-container" aria-labelledby="chapter5-title">
-        {/* Header Lembar Kerja */}
-        <div className="labsheet-header">
+        {/* Judul Halaman */}
+        <div className="labsheet-header" style={{ marginBottom: '1.5rem' }}>
           <div className="labsheet-meta">
-            <span className="labsheet-code">LKPD-XI-05 • INVESTIGASI TEKNOLOGI STEM</span>
+            <span className="labsheet-code">LKPD-XI-05 • EVALUASI PEMBELAJARAN</span>
             <span className="labsheet-topic">KIMIA SMA KELAS XI</span>
           </div>
           <h1 id="chapter5-title" className="labsheet-title">
-            Bab 5: Proyek STEM — Detektor Kekeruhan
+            Bab 5: Evaluasi Pembelajaran
           </h1>
-          <p className="labsheet-lead">
-            Merancang instrumen sederhana pengukur kekeruhan (turbiditas) larutan menggunakan sensor LDR
-            dan mikrokontroler Arduino untuk mencatat laju pembentukan endapan secara objektif.
+          <p className="labsheet-lead" style={{ marginBottom: 0 }}>
+            Evaluasi akhir ini mencakup seluruh capaian pembelajaran Bab 1 hingga Bab 4 dengan{' '}
+            <strong>{totalQuestions} butir soal pilihan ganda</strong>. Pilihlah salah satu jawaban yang
+            paling tepat pada setiap butir soal!
           </p>
-
-          <div className="labsheet-info-strip">
-            <div className="strip-item">
-              <span className="strip-label">Integrasi STEM:</span>
-              <span className="strip-value">Sains (Kimia), Teknologi (Sensor), Rekayasa (Instrumen), Matematika (Data)</span>
-            </div>
-            <div className="strip-item">
-              <span className="strip-label">Fokus Kritis:</span>
-              <span className="strip-value">Validitas Pengukuran, Kalibrasi, &amp; Keselamatan Lab</span>
-            </div>
-            <div className="strip-item">
-              <span className="strip-label">Akses:</span>
-              <span className="strip-value value-ready">✓ Terbuka Penuh (Open Access)</span>
-            </div>
-          </div>
         </div>
 
-        {/* Peringatan Keselamatan Laboratorium (Mandatory AGENTS.md & PRD) */}
+        {/* Daftar Langsung 15 Butir Soal Pilihan Ganda */}
         <div className="labsheet-section">
-          <div className="safety-warning-banner">
-            <div className="safety-icon" aria-hidden="true">⚠️</div>
-            <div className="safety-content">
-              <strong>PERINGATAN KESELAMATAN LABORATORIUM (SAFETY PROTOCOL):</strong>
-              <p>
-                Jika Anda memilih menguji reaksi pembentukan endapan belerang antara <strong>Natrium Tiosulfat (Na₂S₂O₃)</strong> dan <strong>Asam Klorida (HCl)</strong>, reaksi tersebut menghasilkan gas <strong>Sulfur Dioksida (SO₂)</strong> yang berbau menyengat dan dapat mengiritasi saluran pernapasan.
-              </p>
-              <ul>
-                <li><strong>Wajib di bawah pengawasan Guru Kimia</strong> dan dilakukan di lemari asam atau ruangan dengan ventilasi udara yang sangat baik.</li>
-                <li><strong>Dilarang keras</strong> dilakukan sebagai percobaan mandiri di kamar tidur atau ruang tertutup tanpa ventilasi!</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-
-        {/* Skema Rangkaian Instrumen STEM Interaktif */}
-        <div className="labsheet-section">
-          <div className="lab-formula-box">
-            <div className="formula-header">
-              <span className="formula-tag">SKEMA RANGKAIAN OPTOELEKTRONIKA STEM</span>
-              <div className="diagram-toggle-group">
-                <button
-                  type="button"
-                  className={`toggle-btn ${testStage === 'awal' ? 'active' : ''}`}
-                  onClick={() => setTestStage('awal')}
-                >
-                  t = 0s (Jernih)
-                </button>
-                <button
-                  type="button"
-                  className={`toggle-btn ${testStage === 'tengah' ? 'active' : ''}`}
-                  onClick={() => setTestStage('tengah')}
-                >
-                  t = 15s (Mulai Keruh)
-                </button>
-                <button
-                  type="button"
-                  className={`toggle-btn ${testStage === 'akhir' ? 'active' : ''}`}
-                  onClick={() => setTestStage('akhir')}
-                >
-                  t = 35s (Sangat Keruh)
-                </button>
-              </div>
-            </div>
-
-            {/* Visualisasi Skema Kerja LED - Larutan - LDR - Arduino */}
-            <div className="stem-diagram-container">
-              <div className="stem-block stem-source">
-                <div className="stem-icon">💡</div>
-                <div className="stem-label">LED Putih</div>
-                <div className="stem-sub">Sumber Cahaya Konstan</div>
-              </div>
-
-              <div className="stem-arrow">➔</div>
-
-              <div className={`stem-block stem-beaker ${testStage}`}>
-                <div className="beaker-liquid">
-                  {testStage === 'awal' && <span className="liquid-status">Larutan Jernih Transparan</span>}
-                  {testStage === 'tengah' && <span className="liquid-status">Mulai Terbentuk Koloid S(s)</span>}
-                  {testStage === 'akhir' && <span className="liquid-status">Endapan Belerang Pekat</span>}
-                </div>
-                <div className="stem-label">Wadah Reaksi (Kuvet)</div>
-                <div className="stem-sub">Jarak tetap ke sensor</div>
-              </div>
-
-              <div className="stem-arrow">➔</div>
-
-              <div className="stem-block stem-sensor">
-                <div className="stem-icon">⚡</div>
-                <div className="stem-label">Sensor LDR</div>
-                <div className="stem-sub">Membaca Intensitas Cahaya</div>
-              </div>
-
-              <div className="stem-arrow">➔</div>
-
-              <div className="stem-block stem-arduino">
-                <div className="stem-icon">💻</div>
-                <div className="stem-label">Arduino Analog Pin (A0)</div>
-                <div className="stem-reading">
-                  {testStage === 'awal' && 'ADC: 920 (Cahaya Penuh)'}
-                  {testStage === 'tengah' && 'ADC: 510 (Cahaya Sebagian Terhalang)'}
-                  {testStage === 'akhir' && 'ADC: 110 (Cahaya Terhalang Penuh)'}
-                </div>
-              </div>
-            </div>
-
-            <div className="formula-legend-grid">
-              <div className="legend-item">
-                <div className="legend-symbol">Validitas Data</div>
-                <div className="legend-desc">
-                  <strong>Bukan Konsentrasi Langsung:</strong> Nilai ADC Arduino hanya menunjukkan hambatan sensor cahaya. Tanpa grafik kalibrasi khusus, nilai ini tidak boleh diklaim sebagai konsentrasi molaritas zat secara langsung.
-                </div>
-              </div>
-              <div className="legend-item">
-                <div className="legend-symbol">Kontrol Fisik</div>
-                <div className="legend-desc">
-                  <strong>Jarak &amp; Cahaya Sekitar:</strong> Seluruh perakitan harus berada dalam wadah kedap cahaya ruang (gelap) dengan posisi LED dan LDR yang terkunci kokoh agar tidak bergeser.
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Kartu Sub-Bagian Belajar Bab 5 */}
-        <div className="labsheet-section">
-          <div className="section-title-wrap">
-            <h2 className="section-title">Kartu Panduan Proyek STEM</h2>
-            <p className="section-subtitle">
-              Tiga aspek krusial dalam merancang penyelidikan berbasis instrumen sains:
-            </p>
-          </div>
-
-          <div className="section-tabs" role="tablist" aria-label="Daftar Bagian Belajar Bab 5">
-            {MODULE_5_SECTIONS.map((section) => (
-              <button
-                key={section.id}
-                role="tab"
-                aria-selected={activeSectionId === section.id}
-                className={`section-tab-btn ${activeSectionId === section.id ? 'active' : ''}`}
-                onClick={() => setActiveSectionId(section.id)}
-              >
-                <span className="tab-code">{section.code}</span>
-                <span className="tab-title">{section.title}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="section-content-card">
-            <div className="content-card-header">
+          <div className="quiz-box-container">
+            <div className="quiz-box-header">
               <div>
-                <span className="content-category-tag">{activeSection.category}</span>
-                <h3 className="content-title">{activeSection.title}</h3>
-                <p className="content-subtitle">{activeSection.subtitle}</p>
+                <span className="virtual-badge">ASESMEN AKHIR • PERCOBAAN KE-{attemptCount}</span>
+                <h2 className="quiz-box-title">
+                  Daftar Soal Pilihan Ganda ({totalQuestions} Butir Soal)
+                </h2>
               </div>
-              <span className="content-code-pill">{activeSection.code}</span>
+              <span className="privacy-badge">
+                Terjawab: {Object.keys(answers).length} / {totalQuestions}
+              </span>
             </div>
 
-            <p className="content-summary">{activeSection.summary}</p>
+            <div className="questions-list">
+              {shuffledQuiz.map((q, idx) => {
+                const chosenOptionId = answers[q.id];
+                const isCorrect = chosenOptionId === q.correctOptionId;
 
-            <div className="content-points-box">
-              <div className="points-header">Poin Penting Penyelidikan:</div>
-              <ul className="points-list">
-                {activeSection.keyPoints.map((point, idx) => (
-                  <li key={idx} className="point-item">
-                    <span className="point-bullet" aria-hidden="true">•</span>
-                    <span>{point}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+                return (
+                  <div key={`${attemptCount}-${q.id}`} className="quiz-item-card">
+                    <div className="quiz-item-top">
+                      <span className="question-number">
+                        Soal {idx + 1} dari {totalQuestions}
+                      </span>
+                      <span className="topic-badge">{q.topicLabel}</span>
+                    </div>
 
-            <div className="scientific-note-box">
-              <div className="note-icon" aria-hidden="true">💡</div>
-              <div>
-                <strong>Catatan Konseptual Guru & Kimiawan:</strong>
-                <p>{activeSection.scientificNote}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Cek Pemahaman Mandiri Bab 5 */}
-        <div className="labsheet-section">
-          <div className="self-check-card">
-            <div className="check-badge">UJI PEMAHAMAN MANDIRI • INTEGRASI INSTRUMEN SAINS</div>
-            <h2 className="check-title">Pertanyaan Pemantik: Apa yang Sebenarnya Diukur oleh Sensor LDR?</h2>
-            <p className="check-question">
-              Seorang siswa menuliskan kesimpulan: "Berdasarkan grafik pembacaan Arduino, konsentrasi asam klorida pada detik ke-20 adalah 450 ADC." Apakah kesimpulan ini benar secara kaidah ilmiah?
-            </p>
-
-            <div className="check-options-grid">
-              <button
-                type="button"
-                className={`option-btn ${selectedCheck === 'A' ? 'selected' : ''}`}
-                onClick={() => { setSelectedCheck('A'); setShowExplanation(true); }}
-              >
-                <strong>Opsi A:</strong> Benar, karena nilai ADC Arduino otomatis setara dengan nilai molaritas larutan.
-              </button>
-
-              <button
-                type="button"
-                className={`option-btn ${selectedCheck === 'B' ? 'selected' : ''}`}
-                onClick={() => { setSelectedCheck('B'); setShowExplanation(true); }}
-              >
-                <strong>Opsi B:</strong> Salah! Nilai ADC hanya mencerminkan hambatan sensor cahaya akibat hamburan oleh endapan, bukan konsentrasi asam klorida secara langsung.
-              </button>
-
-              <button
-                type="button"
-                className={`option-btn ${selectedCheck === 'C' ? 'selected' : ''}`}
-                onClick={() => { setSelectedCheck('C'); setShowExplanation(true); }}
-              >
-                <strong>Opsi C:</strong> Benar, asalkan warna lampu LED yang digunakan adalah warna merah.
-              </button>
-            </div>
-
-            {showExplanation && (
-              <div className="check-feedback-box">
-                {selectedCheck === 'B' ? (
-                  <div className="feedback-content feedback-correct">
-                    <div className="feedback-heading">✅ Sangat Tepat! (Penalaran Ilmiah Kritis)</div>
-                    <p>
-                      Sensor LDR hanya mendeteksi <strong>intensitas foton cahaya</strong> yang berhasil menembus wadah reaksi. Menyimpulkan nilai sensor sebagai konsentrasi zat tanpa kurva kalibrasi standar adalah kekeliruan interpretasi instrumen.
+                    <p className="question-text" style={{ whiteSpace: 'pre-line' }}>
+                      {q.question}
                     </p>
+
+                    <div className="options-stack">
+                      {q.shuffledOptions.map((opt) => {
+                        const isSelected = chosenOptionId === opt.id;
+                        let optionClass = 'quiz-opt-btn';
+                        if (isSelected) optionClass += ' selected';
+                        if (submitted) {
+                          if (opt.id === q.correctOptionId) optionClass += ' correct';
+                          else if (isSelected && opt.id !== q.correctOptionId)
+                            optionClass += ' incorrect';
+                        }
+
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            className={optionClass}
+                            onClick={() => handleSelectAnswer(q.id, opt.id)}
+                            disabled={submitted}
+                          >
+                            <span className="opt-key">{opt.key}.</span>
+                            <span className="opt-text">{opt.text}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {submitted && (
+                      <div className="answer-explanation-card">
+                        <div className="explanation-header">
+                          {isCorrect ? (
+                            <span className="exp-badge exp-pass">✅ Jawaban Tepat</span>
+                          ) : (
+                            <span className="exp-badge exp-review">
+                              ℹ️ Jawaban Keliru (Kunci Jawaban: {q.correctDisplayKey})
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            className="btn-jump-topic"
+                            onClick={() => onJumpChapter(q.chapterRef)}
+                          >
+                            Pelajari Kembali di {q.topicLabel} →
+                          </button>
+                        </div>
+                        <p className="exp-text" style={{ whiteSpace: 'pre-line' }}>
+                          <strong>Pembahasan Jawaban:</strong> {q.explanation}
+                        </p>
+                      </div>
+                    )}
                   </div>
-                ) : (
-                  <div className="feedback-content feedback-review">
-                    <div className="feedback-heading">ℹ️ Pahami Keterbatasan Sensor Instrumen!</div>
-                    <p>
-                      Sensor elektronika tidak "menghitung molekul", melainkan mengubah sinyal fisika (cahaya) menjadi hambatan listrik. Untuk menjadi nilai konsentrasi kimia, diperlukan proses kalibrasi yang valid.
-                    </p>
-                  </div>
-                )}
+                );
+              })}
+            </div>
+
+            {/* Tombol Periksa Jawaban & Skor Otomatis */}
+            <div className="quiz-actions-bar">
+              {!submitted ? (
                 <button
                   type="button"
-                  className="btn-retry"
-                  onClick={() => { setSelectedCheck(null); setShowExplanation(false); }}
+                  className="btn btn-primary"
+                  onClick={() => {
+                    setSubmitted(true);
+                    setTimeout(() => {
+                      const el = document.getElementById('eval-score-banner-bab5');
+                      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    }, 50);
+                  }}
+                  disabled={Object.keys(answers).length < totalQuestions}
                 >
-                  Coba Pertanyaan Ulang
+                  {Object.keys(answers).length < totalQuestions
+                    ? `Selesaikan Seluruh Soal (${Object.keys(answers).length}/${totalQuestions} Terjawab)`
+                    : 'Periksa Jawaban & Tampilkan Skor'}
                 </button>
-              </div>
-            )}
+              ) : (
+                <div id="eval-score-banner-bab5" className="quiz-results-banner">
+                  <div className="score-summary">
+                    <span className="score-number">
+                      {correctCount} / {totalQuestions}
+                    </span>
+                    <div className="score-text">
+                      <strong>
+                        Skor Akhir Evaluasi Pembelajaran: {scorePercent} / 100{' '}
+                        {scorePercent >= 75 ? '🎉 (TUNTAS)' : '📚 (PERLU PENGUATAN)'}
+                      </strong>
+                      <p>
+                        {scorePercent === 100
+                          ? 'Sempurna! Anda menguasai seluruh materi laju reaksi dari Bab 1 hingga Bab 4 dengan sangat baik.'
+                          : scorePercent >= 75
+                            ? `Bagus sekali! Anda telah mencapai ketuntasan KKTP.${
+                                weakChapters.length > 0
+                                  ? ` Cermati kembali pembahasan pada: ${weakChapters.join(', ')}.`
+                                  : ''
+                              }`
+                            : `Pelajari kembali pembahasan pada: ${weakChapters.join(
+                                ', ',
+                              )}. Anda dapat membuka ulang bab terkait lalu mengulangi evaluasi ini.`}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={handleResetQuiz}
+                  >
+                    🔄 Ulangi Evaluasi (Acak Ulang Soal &amp; Opsi)
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -301,18 +246,17 @@ export const Chapter5: React.FC<Chapter5Props> = ({ onBackToHome, onPrevChapter,
             className="btn btn-secondary"
             onClick={onPrevChapter}
           >
-            ← Kembali ke Bab 4: Data & Orde Reaksi
+            ← Kembali ke Bab 4: Analisis Data &amp; Hukum Laju
           </button>
           <button
             type="button"
             className="btn btn-primary"
-            onClick={onNextChapter}
+            onClick={onBackToHome}
           >
-            Lanjut ke Bab 6: Evaluasi Akhir & Refleksi →
+            Selesai • Kembali ke Beranda &amp; Peta Modul
           </button>
         </div>
       </section>
     </div>
   );
 };
-

@@ -185,7 +185,7 @@ export const VirtualLabHub: React.FC<VirtualLabHubProps> = ({
           )}
           {onNavigateRoadmap && (
             <button type="button" onClick={onNavigateRoadmap} className="btn-vlab-roadmap">
-              🗺️ Peta 6 Modul
+              🗺️ Peta 5 Modul
             </button>
           )}
         </div>

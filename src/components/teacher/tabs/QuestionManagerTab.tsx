@@ -3,7 +3,7 @@
  * Tab 4: Manajemen Bank Soal (Question Bank Management)
  * CRUD Soal, Opsi Jawaban (A-E), Kunci Jawaban, Pembahasan Ilmiah,
  * Skor / Bobot, Tingkat Kesulitan, Gambar/Ilustrasi, Fitur Preview,
- * dan Saklar Publikasi Otomatis ke Halaman Peserta Didik (Bab 6).
+ * dan Saklar Publikasi Otomatis ke Halaman Peserta Didik (Bab 5).
  */
 import React, { useState, useMemo } from 'react';
 import type { QuestionItem, QuestionOption } from '../../../types';
@@ -162,8 +162,7 @@ export const QuestionManagerTab: React.FC<QuestionManagerTabProps> = ({
       bab2: 'Bab 2: Teori Tumbukan',
       bab3: 'Bab 3: Faktor-Faktor Laju Reaksi',
       bab4: 'Bab 4: Orde Reaksi & Hukum Laju',
-      bab5: 'Bab 5: Proyek STEM Arduino',
-      bab6: 'Bab 6: Evaluasi Akhir',
+      bab5: 'Bab 5: Evaluasi Akhir',
       umum: 'Konseptual Kimia Laju Reaksi',
     };
     setFormData((prev) => ({
@@ -279,7 +278,7 @@ export const QuestionManagerTab: React.FC<QuestionManagerTabProps> = ({
       <div className="question-sync-banner">
         <span className="sync-icon">⚡</span>
         <div className="sync-text">
-          <strong>Sinkronisasi Dinamis LKPD Bab 6:</strong> Setiap butir soal dengan status <code>PUBLIK</code> akan otomatis muncul pada evaluasi siswa di Bab 6 tanpa perlu build ulang atau konfigurasi manual.
+          <strong>Sinkronisasi Dinamis LKPD Bab 5:</strong> Setiap butir soal dengan status <code>PUBLIK</code> akan otomatis muncul pada evaluasi siswa di Bab 5 tanpa perlu build ulang atau konfigurasi manual.
         </div>
       </div>
 
@@ -431,8 +430,7 @@ export const QuestionManagerTab: React.FC<QuestionManagerTabProps> = ({
                   <option value="bab2">Bab 2: Teori Tumbukan & Energi Aktivasi</option>
                   <option value="bab3">Bab 3: Faktor Penentu Laju Reaksi</option>
                   <option value="bab4">Bab 4: Analisis Data & Hukum Laju</option>
-                  <option value="bab5">Bab 5: Proyek STEM Arduino</option>
-                  <option value="bab6">Bab 6: Evaluasi Akhir & Refleksi</option>
+                  <option value="bab5">Bab 5: Evaluasi Pembelajaran</option>
                   <option value="umum">Konseptual Kimia Laju Reaksi</option>
                 </select>
               </div>
@@ -563,7 +561,7 @@ export const QuestionManagerTab: React.FC<QuestionManagerTabProps> = ({
                     checked={formData.isPublished}
                     onChange={(e) => setFormData({ ...formData, isPublished: e.target.checked })}
                   />
-                  <span>Publikasikan soal ini langsung ke halaman LKPD Bab 6 peserta didik</span>
+                  <span>Publikasikan soal ini langsung ke halaman LKPD Bab 5 peserta didik</span>
                 </label>
               </div>
 
@@ -593,7 +591,7 @@ export const QuestionManagerTab: React.FC<QuestionManagerTabProps> = ({
                 <span className="modal-icon">👁️</span>
                 <div>
                   <h3 className="modal-title">Pratinjau Tampilan pada Siswa</h3>
-                  <p className="modal-sub">Simulasi tampilan butir soal seperti yang dilihat peserta didik pada LKPD Bab 6</p>
+                  <p className="modal-sub">Simulasi tampilan butir soal seperti yang dilihat peserta didik pada LKPD Bab 5</p>
                 </div>
               </div>
               <button

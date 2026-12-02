@@ -124,7 +124,7 @@ export const TeacherOverviewTab: React.FC<TeacherOverviewTabProps> = ({
               <span className="metric-number">{publishedQuestions}</span>
               <span className="metric-unit">Aktif ({questions.length} Total)</span>
             </div>
-            <span className="metric-hint">{submissions.length} submisi LKPD Bab 6 terekam otomatis</span>
+            <span className="metric-hint">{submissions.length} submisi LKPD Bab 5 terekam otomatis</span>
           </div>
         </div>
       </div>

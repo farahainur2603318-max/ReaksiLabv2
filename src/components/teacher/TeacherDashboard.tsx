@@ -130,7 +130,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           <span className="gate-badge">HAK AKSES KHUSUS GURU</span>
           <h2 className="gate-title">Panel Guru ReaksiLab XI</h2>
           <p className="gate-desc">
-            Halaman ini merupakan pusat manajemen terpadu bagi Guru Mata Pelajaran Kimia untuk mengelola data peserta didik, penilaian berkala, kurasi bank soal LKPD Bab 6, analisis butir soal psikometrik, dan ekspor data ke SPSS/Jamovi.
+            Halaman ini merupakan pusat manajemen terpadu bagi Guru Mata Pelajaran Kimia untuk mengelola data peserta didik, penilaian berkala, kurasi bank soal LKPD Bab 5, analisis butir soal psikometrik, dan ekspor data ke SPSS/Jamovi.
           </p>
 
           <div className="gate-status-box">

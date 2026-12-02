@@ -67,13 +67,12 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate, current
               aria-label="Pilih Modul Pembelajaran"
             >
               <option value="home">🏠 Beranda Utama</option>
-              <option value="roadmap">🗺️ Peta 6 Modul Belajar</option>
+              <option value="roadmap">🗺️ Peta 5 Modul Belajar</option>
               <option value="bab1">🧪 Bab 1: Mengenal Laju Reaksi</option>
               <option value="bab2">⚛️ Bab 2: Teori Tumbukan & Ea</option>
               <option value="bab3">🔬 Bab 3: Faktor Laju (Lab Virtual)</option>
               <option value="bab4">📊 Bab 4: Analisis Data & Hukum Laju</option>
-              <option value="bab5">🤖 Bab 5: Proyek STEM Arduino</option>
-              <option value="bab6">📝 Bab 6: Evaluasi Pembelajaran</option>
+              <option value="bab5">📝 Bab 5: Evaluasi Pembelajaran</option>
               <option value="teacherdashboard">👨‍🏫 Panel Guru (Teacher Dashboard)</option>
               <option value="auth">🔐 Portal Masuk / Akun</option>
             </select>
@@ -131,9 +130,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate, current
           </button>
 
           {currentView === 'home' && (
-            <div className="access-chip" title="Seluruh Bab 1 s.d. 6 dapat diakses bebas tanpa login">
+            <div className="access-chip" title="Seluruh Bab 1 s.d. 5 dapat diakses bebas tanpa login">
               <span className="chip-indicator" aria-hidden="true"></span>
-              <span className="chip-text">Bab 1 s.d. 6 Terbuka Penuh</span>
+              <span className="chip-text">Bab 1 s.d. 5 Terbuka Penuh</span>
             </div>
           )}
 
@@ -169,7 +168,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate, current
                 type="button"
                 className="btn-return-roadmap"
                 onClick={() => onNavigate('roadmap')}
-                title="Buka Peta 6 Modul"
+                title="Buka Peta 5 Modul"
               >
                 <span aria-hidden="true">🗺️</span> Peta Modul
               </button>

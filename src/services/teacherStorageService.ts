@@ -76,7 +76,7 @@ const INITIAL_GRADES: StudentGrade[] = [
   { studentId: 'std-012', tugas: 85, kuis: 82, pretest: 72, posttest: 86, ujian: 88, finalScore: 84.9, isPassed: true, notes: 'Aktif bertanya dan diskusi.' },
 ];
 
-// Data Awal Bank Soal Evaluasi (Termasuk 5 soal dari Chapter 6 + 3 soal pengayaan)
+// Data Awal Bank Soal Evaluasi (Cakupan Bab 1–4 & Pengayaan)
 const INITIAL_QUESTIONS: QuestionItem[] = [
   {
     id: 1,
@@ -362,7 +362,7 @@ const INITIAL_ACTIVITIES: TeacherActivity[] = [
   {
     id: 'act-001',
     timestamp: '2026-11-16 10:30',
-    title: 'Evaluasi Bab 6 Dikirimkan',
+    title: 'Evaluasi Bab 5 Dikirimkan',
     description: 'Keisha Amanda Salsabila (XI MIPA 2) menyelesaikan evaluasi komprehensif dengan skor sempurna 100.',
     type: 'eval',
   },
@@ -662,14 +662,14 @@ export const teacherStorageService = {
         this.saveGrade({
           ...existingGrade,
           posttest: score,
-          notes: `Posttest Bab 6: ${score}/100 (${correctCount}/${totalQuestions} benar)`,
+          notes: `Posttest Bab 5: ${score}/100 (${correctCount}/${totalQuestions} benar)`,
         });
       }
     }
 
     this.addActivity(
       'Submisi Evaluasi Baru',
-      `${data.studentName} (${data.kelas}) mengumpulkan evaluasi Bab 6 dengan skor ${score}/100.`,
+      `${data.studentName} (${data.kelas}) mengumpulkan evaluasi Bab 5 dengan skor ${score}/100.`,
       'eval'
     );
 

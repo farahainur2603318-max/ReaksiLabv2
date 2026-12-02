@@ -123,6 +123,7 @@ const WorkedExampleCard: React.FC<{ data: WorkedExampleData }> = ({ data }) => (
 export const Chapter4: React.FC<Chapter4Props> = ({
   onBackToHome,
   onPrevChapter,
+  onNextChapter,
 }) => {
   const [activeSectionId, setActiveSectionId] = useState<Chapter4TabId>('sec-4-1');
 
@@ -853,7 +854,7 @@ export const Chapter4: React.FC<Chapter4Props> = ({
               </div>
             </div>
 
-            {/* Navigasi Bawah Evaluasi Formatif Bab 4 (Penutup Materi Pembelajaran) */}
+            {/* Navigasi Bawah Evaluasi Formatif Bab 4 */}
             <div className="module-bottom-nav" style={{ marginTop: '2rem' }}>
               <button
                 type="button"
@@ -865,9 +866,9 @@ export const Chapter4: React.FC<Chapter4Props> = ({
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={onBackToHome}
+                onClick={() => (onNextChapter ? onNextChapter() : onBackToHome())}
               >
-                Selesai Belajar Materi • Kembali ke Beranda &amp; Peta Modul 🏠
+                Lanjut ke Bab 5: Evaluasi Pembelajaran 📝 →
               </button>
             </div>
           </div>

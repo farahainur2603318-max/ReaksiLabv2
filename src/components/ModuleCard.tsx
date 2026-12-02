@@ -18,6 +18,7 @@ interface ModuleCardProps {
   module: ModuleItem;
   onOpenModule: (viewKey: ViewMode) => void;
   index: number;
+  totalCount?: number;
 }
 
 // Komponen Ikon Kimia Digital Berbasis Vektor SVG Khusus Tiap Bab
@@ -67,19 +68,8 @@ const ModuleSvgIcon: React.FC<{ chapterNumber: string; color: string }> = ({ cha
         </svg>
       );
     case '05':
-      // Bab 5: Sensor Digital & Rangkaian Arduino STEM
-      return (
-        <svg viewBox="0 0 36 36" fill="none" className="module-card-svg" aria-hidden="true">
-          <rect x="8" y="8" width="20" height="20" rx="4" stroke={color} strokeWidth="2.2" fill={color} fillOpacity="0.1"/>
-          <rect x="13" y="13" width="10" height="10" rx="1.5" stroke={color} strokeWidth="1.8"/>
-          <path d="M18 4V8M18 28V32M4 18H8M28 18H32" stroke={color} strokeWidth="2" strokeLinecap="round"/>
-          <circle cx="15" cy="15" r="1" fill={color}/>
-          <circle cx="21" cy="21" r="1" fill={color}/>
-        </svg>
-      );
-    case '06':
     default:
-      // Bab 6: Evaluasi Pembelajaran & Checklist
+      // Bab 5: Evaluasi Pembelajaran & Checklist
       return (
         <svg viewBox="0 0 36 36" fill="none" className="module-card-svg" aria-hidden="true">
           <rect x="8" y="6" width="20" height="24" rx="3" stroke={color} strokeWidth="2.2" fill={color} fillOpacity="0.1"/>
@@ -90,7 +80,7 @@ const ModuleSvgIcon: React.FC<{ chapterNumber: string; color: string }> = ({ cha
   }
 };
 
-export const ModuleCard: React.FC<ModuleCardProps> = ({ module, onOpenModule, index }) => {
+export const ModuleCard: React.FC<ModuleCardProps> = ({ module, onOpenModule, index, totalCount = 5 }) => {
   const accent = module.accentColor || '#2563EB';
 
   return (
@@ -110,7 +100,7 @@ export const ModuleCard: React.FC<ModuleCardProps> = ({ module, onOpenModule, in
 
         <div className="module-index-group">
           <span className="badge-step-no" title={`Langkah ke-${index + 1} dalam alur belajar`}>
-            Langkah {index + 1} of 6
+            Langkah {index + 1} of {totalCount}
           </span>
           <span className="badge-chapter-tag" style={{ color: accent, borderColor: `${accent}40` }}>
             {module.chapter} • #{module.chapterNumber}

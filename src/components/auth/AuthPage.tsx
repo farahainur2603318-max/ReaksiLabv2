@@ -724,7 +724,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess, onExploreAsG
                 <span className="feat-emoji" aria-hidden="true">📊</span>
                 <div className="feat-text">
                   <strong>Analisis Data</strong>
-                  <span>Tabel orde reaksi &amp; integrasi STEM</span>
+                  <span>Tabel orde reaksi &amp; hukum laju</span>
                 </div>
               </div>
             </div>

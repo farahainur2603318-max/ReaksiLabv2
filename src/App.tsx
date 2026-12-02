@@ -2,11 +2,11 @@
  * App.tsx
  * Komponen utama (Root Component) ReaksiLab XI.
  *
- * Mengontrol navigasi antara Beranda (Home) dan Bab 1 s.d. Bab 6.
+ * Mengontrol navigasi antara Beranda (Home) dan Bab 1 s.d. Bab 5.
  * Beranda telah diredesain dengan konsep "Modern Interactive Digital Chemistry Laboratory":
  * - Hero 2-kolom interaktif dengan ilustrasi lab kimia digital SVG
  * - Tiga Tingkat Representasi Kimia (Makroskopis, Submikroskopis, Simbolik)
- * - Peta Perjalanan Belajar 6 Modul Lengkap
+ * - Peta Perjalanan Belajar 5 Modul Lengkap
  * - Section Ajakan Belajar (CTA)
  * - Footer informatif & minimalis
  */
@@ -24,7 +24,6 @@ import { Chapter2 } from './components/chapters/Chapter2';
 import { Chapter3 } from './components/chapters/Chapter3';
 import { Chapter4 } from './components/chapters/Chapter4';
 import { Chapter5 } from './components/chapters/Chapter5';
-import { Chapter6 } from './components/chapters/Chapter6';
 import { TeacherDashboard } from './components/teacher/TeacherDashboard';
 import { Footer } from './components/Footer';
 import './App.css';
@@ -169,7 +168,7 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-layout">
-      {/* 1. Header & Bilah Navigasi Utama (Ditampilkan pada Beranda, Roadmap, dan Bab 1-6) */}
+      {/* 1. Header & Bilah Navigasi Utama (Ditampilkan pada Beranda, Roadmap, dan Bab 1-5) */}
       {currentView !== 'auth' && (
         <Navbar
           currentView={currentView}
@@ -201,7 +200,7 @@ export const App: React.FC = () => {
             {/* Bagian 2: Tiga Tingkat Representasi Kimia (Makro, Submikro, Simbolik) */}
             <ThreeLevelsSection />
 
-            {/* Bagian 3: Peta 6 Modul ("Peta Perjalanan Belajar Laju Reaksi") */}
+            {/* Bagian 3: Peta 5 Modul ("Peta Perjalanan Belajar Laju Reaksi") */}
             <ModuleRoadmap onOpenModule={(viewKey) => handleNavigate(viewKey)} isFullPage={false} />
 
             {/* Bagian 4: Section Ajakan Belajar (CTA Section) */}
@@ -209,7 +208,7 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {/* ================= TAMPILAN 2: HALAMAN DEDIKASI PETA 6 MODUL ================= */}
+        {/* ================= TAMPILAN 2: HALAMAN DEDIKASI PETA 5 MODUL ================= */}
         {currentView === 'roadmap' && (
           <div className="view-pane view-roadmap animate-fade-in">
             <ModuleRoadmap onOpenModule={(viewKey) => handleNavigate(viewKey)} isFullPage={true} />
@@ -259,25 +258,13 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {/* ================= TAMPILAN 6: BAB 5 ================= */}
+        {/* ================= TAMPILAN 6: BAB 5 (EVALUASI PEMBELAJARAN) ================= */}
         {currentView === 'bab5' && (
           <div className="view-pane view-bab5 animate-fade-in">
             <Chapter5
               onBackToHome={() => handleNavigate('home')}
               onPrevChapter={() => handleNavigate('bab4')}
-              onNextChapter={() => handleNavigate('bab6')}
-            />
-          </div>
-        )}
-
-        {/* ================= TAMPILAN 7: BAB 6 ================= */}
-        {currentView === 'bab6' && (
-          <div className="view-pane view-bab6 animate-fade-in">
-            <Chapter6
-              onBackToHome={() => handleNavigate('home')}
-              onPrevChapter={() => handleNavigate('bab5')}
               onJumpChapter={(targetKey) => handleNavigate(targetKey)}
-              currentUser={currentUser}
             />
           </div>
         )}

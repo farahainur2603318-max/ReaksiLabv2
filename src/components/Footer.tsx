@@ -39,7 +39,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
             <ul className="footer-list">
               <li>Materi: <strong>Laju Reaksi Kimia SMA</strong></li>
               <li>Sasaran: <strong>Siswa SMA/MA Kelas XI</strong></li>
-              <li>Pendekatan: <strong>Inkuiri &amp; Proyek STEM</strong></li>
+              <li>Pendekatan: <strong>Inkuiri &amp; Laboratorium Virtual</strong></li>
               <li>Status: <strong>Media Terbuka Tanpa Komersialisasi</strong></li>
             </ul>
           </div>
@@ -48,13 +48,12 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
           <div className="footer-links-col">
             <h4 className="footer-heading">Peta Pembelajaran</h4>
             <div className="footer-chapter-chips">
-              <button type="button" onClick={() => onNavigate?.('roadmap')} className="foot-ch-link foot-ch-roadmap">🗺️ Peta 6 Modul</button>
+              <button type="button" onClick={() => onNavigate?.('roadmap')} className="foot-ch-link foot-ch-roadmap">🗺️ Peta 5 Modul</button>
               <button type="button" onClick={() => onNavigate?.('bab1')} className="foot-ch-link">Bab 1: Konsep Laju</button>
               <button type="button" onClick={() => onNavigate?.('bab2')} className="foot-ch-link">Bab 2: Tumbukan &amp; Ea</button>
               <button type="button" onClick={() => onNavigate?.('bab3')} className="foot-ch-link">Bab 3: Faktor Laju</button>
               <button type="button" onClick={() => onNavigate?.('bab4')} className="foot-ch-link">Bab 4: Data &amp; Orde</button>
-              <button type="button" onClick={() => onNavigate?.('bab5')} className="foot-ch-link">Bab 5: Proyek STEM</button>
-              <button type="button" onClick={() => onNavigate?.('bab6')} className="foot-ch-link">Bab 6: Evaluasi</button>
+              <button type="button" onClick={() => onNavigate?.('bab5')} className="foot-ch-link">Bab 5: Evaluasi</button>
             </div>
           </div>
         </div>

@@ -1,11 +1,11 @@
 /**
  * types.ts
  * Definisi tipe data untuk aplikasi ReaksiLab XI.
- * Mendukung navigasi terpisah untuk Beranda dan seluruh 6 Bab Pembelajaran.
+ * Mendukung navigasi terpisah untuk Beranda dan seluruh 5 Bab Pembelajaran.
  */
 
-// Tipe tampilan halaman (Auth/Login Gerbang Awal, Beranda, Peta 6 Modul, Lab Virtual, 6 Bab Pembelajaran, dan Panel Guru)
-export type ViewMode = 'auth' | 'home' | 'roadmap' | 'virtuallab' | 'bab1' | 'bab2' | 'bab3' | 'bab4' | 'bab5' | 'bab6' | 'teacherdashboard';
+// Tipe tampilan halaman (Auth/Login Gerbang Awal, Beranda, Peta 5 Modul, Lab Virtual, 5 Bab Pembelajaran, dan Panel Guru)
+export type ViewMode = 'auth' | 'home' | 'roadmap' | 'virtuallab' | 'bab1' | 'bab2' | 'bab3' | 'bab4' | 'bab5' | 'teacherdashboard';
 
 // Tipe profil pengguna (Siswa, Guru, atau Mode Tamu)
 export interface UserProfile {
@@ -25,7 +25,7 @@ export interface LearningSection {
   code: string; // Contoh: '1.1', '2.2', dst.
   title: string;
   subtitle: string;
-  category: 'Fenomena' | 'Konsep & Rumus' | 'Analisis Grafik' | 'Eksperimen' | 'Simulasi Partikel' | 'Proyek STEM';
+  category: 'Fenomena' | 'Konsep & Rumus' | 'Analisis Grafik' | 'Eksperimen' | 'Simulasi Partikel' | 'Evaluasi';
   summary: string;
   keyPoints: string[];
   scientificNote: string;
@@ -40,7 +40,7 @@ export interface ModuleItem {
   title: string;
   subtitle: string;
   description: string;
-  isAvailable: boolean; // Seluruh 6 bab berstatus true (open access)
+  isAvailable: boolean; // Seluruh 5 bab berstatus true (open access)
   badgeText: string;
   topicTag: string;
   sectionsCount: number;
@@ -103,7 +103,7 @@ export interface QuestionItem {
   options: QuestionOption[];
   correctKey: string;
   explanation: string;
-  topicRef: 'bab1' | 'bab2' | 'bab3' | 'bab4' | 'bab5' | 'bab6' | 'umum';
+  topicRef: 'bab1' | 'bab2' | 'bab3' | 'bab4' | 'bab5' | 'umum';
   topicName: string;
   difficulty: 'Mudah' | 'Sedang' | 'Sukar';
   scoreWeight: number; // e.g. 10 atau 20 poin

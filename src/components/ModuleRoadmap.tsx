@@ -1,14 +1,14 @@
 /**
  * components/ModuleRoadmap.tsx
- * Halaman / Bagian Peta 6 Modul Laju Reaksi (ReaksiLab XI).
+ * Halaman / Bagian Peta 5 Modul Laju Reaksi (ReaksiLab XI).
  *
  * Konsep: "Interactive Chemistry Learning Roadmap"
  * - Header halaman dengan label "YOUR CHEMISTRY LEARNING JOURNEY" & ilustrasi kimia SVG
  * - Judul Utama: "Peta Perjalanan Belajar Laju Reaksi"
- * - Subjudul lengkap sesuai PRD
+ * - Subjudul lengkap 5 tahapan belajar
  * - 4 Kartu Statistik / Ringkasan Pembelajaran
  * - Visual Learning Roadmap (Phase Track: Tahap 1, 2, 3)
- * - Grid 6 Kartu Modul Pembelajaran (3 Kolom Desktop / 2 Kolom Tablet / 1 Kolom Mobile)
+ * - Grid 5 Kartu Modul Pembelajaran
  * - Bagian Penutup Ajakan Belajar ("Mulai Perjalanan Belajarmu!" -> "Mulai dari Bab 1")
  */
 import React from 'react';
@@ -46,8 +46,8 @@ export const ModuleRoadmap: React.FC<ModuleRoadmapProps> = ({ onOpenModule, isFu
         </h1>
 
         <p className="roadmap-main-subheading">
-          Jelajahi enam tahapan pembelajaran untuk memahami konsep, mengamati fenomena,
-          melakukan eksperimen virtual, menganalisis data, hingga menerapkan ilmu kimia melalui proyek STEM.
+          Jelajahi lima tahapan pembelajaran untuk memahami konsep, mengamati fenomena,
+          melakukan eksperimen virtual, menganalisis data, hingga mengevaluasi penguasaan materi laju reaksi.
         </p>
 
         {/* Elemen Dekoratif Partikel Reaksi */}
@@ -69,7 +69,7 @@ export const ModuleRoadmap: React.FC<ModuleRoadmapProps> = ({ onOpenModule, isFu
             </svg>
           </div>
           <div className="stat-content">
-            <div className="stat-number">6 Modul</div>
+            <div className="stat-number">{MODULES_DATA.length} Modul</div>
             <div className="stat-label">Tahapan Kurikulum Terstruktur</div>
           </div>
         </div>
@@ -157,15 +157,15 @@ export const ModuleRoadmap: React.FC<ModuleRoadmapProps> = ({ onOpenModule, isFu
           <div className="track-step-node">
             <div className="step-circle step-3">03</div>
             <div className="step-text-meta">
-              <span className="step-tag">Tahap III: Penerapan</span>
-              <span className="step-name">Proyek STEM &amp; Asesmen</span>
-              <span className="step-range">(Bab 5 – Bab 6)</span>
+              <span className="step-tag">Tahap III: Asesmen</span>
+              <span className="step-name">Evaluasi Pembelajaran</span>
+              <span className="step-range">(Bab 5)</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* ================= 4. GRID ENAM KARTU MODUL ================= */}
+      {/* ================= 4. GRID LIMA KARTU MODUL ================= */}
       <div className="roadmap-grid-wrapper">
         <div className="modern-modules-grid">
           {MODULES_DATA.map((moduleItem, index) => (
@@ -173,6 +173,7 @@ export const ModuleRoadmap: React.FC<ModuleRoadmapProps> = ({ onOpenModule, isFu
               key={moduleItem.id}
               module={moduleItem}
               index={index}
+              totalCount={MODULES_DATA.length}
               onOpenModule={onOpenModule}
             />
           ))}

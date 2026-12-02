@@ -1,11 +1,11 @@
 /**
  * data/modulesData.ts
- * Data kurikulum lengkap untuk 6 Bab ReaksiLab XI sesuai PRD.
- * Seluruh bab kini berstatus Terbuka (Open Access) untuk siswa dan guru.
+ * Data kurikulum lengkap untuk 5 Bab ReaksiLab XI.
+ * Seluruh bab berstatus Terbuka (Open Access) untuk siswa dan guru.
  */
 import type { ModuleItem, LearningSection } from '../types';
 
-// Daftar 6 Modul Utama sesuai Peta Belajar PRD ReaksiLab XI
+// Daftar 5 Modul Utama ReaksiLab XI
 export const MODULES_DATA: ModuleItem[] = [
   {
     id: 1,
@@ -100,42 +100,20 @@ export const MODULES_DATA: ModuleItem[] = [
     viewKey: 'bab5',
     chapter: 'Bab 5',
     chapterNumber: '05',
-    title: 'Proyek STEM Arduino',
-    subtitle: 'Eksperimen Digital dan Integrasi Sensor',
-    description: 'Terapkan konsep laju reaksi melalui proyek STEM dengan memanfaatkan Arduino dan sensor untuk mengamati perubahan selama proses reaksi kimia.',
-    isAvailable: true,
-    badgeText: 'Terbuka • Siap Akses',
-    topicTag: 'Eksperimen Digital dan Integrasi Sensor',
-    sectionsCount: 3,
-    icon: '🤖',
-    accentColor: '#0891B2',
-    phaseLabel: 'Tahap 3: Aplikasi STEM & Evaluasi',
-    activities: [
-      'Mengenal mikrokontroler Arduino & LDR',
-      'Memahami sensor cahaya & rangkaian breadboard',
-      'Melakukan proyek eksperimen digital kekeruhan',
-      'Menghubungkan data sensor dengan konsep kimia',
-    ],
-  },
-  {
-    id: 6,
-    viewKey: 'bab6',
-    chapter: 'Bab 6',
-    chapterNumber: '06',
     title: 'Evaluasi Pembelajaran',
-    subtitle: 'Asesmen dan Penguatan Pemahaman',
-    description: 'Evaluasi pemahaman terhadap seluruh materi laju reaksi melalui soal, latihan, dan asesmen akhir pembelajaran.',
+    subtitle: 'Asesmen Akhir Komprehensif Bab 1–4',
+    description: 'Uji pemahaman menyeluruh terhadap seluruh materi laju reaksi (Bab 1 hingga Bab 4) melalui 15 butir soal pilihan ganda acak dengan skor otomatis dan pembahasan.',
     isAvailable: true,
     badgeText: 'Terbuka • Siap Akses',
-    topicTag: 'Asesmen dan Penguatan Pemahaman',
-    sectionsCount: 3,
+    topicTag: 'Asesmen Akhir Bab 1–4',
+    sectionsCount: 1,
     icon: '📝',
     accentColor: '#E11D48',
-    phaseLabel: 'Tahap 3: Aplikasi STEM & Evaluasi',
+    phaseLabel: 'Tahap 3: Evaluasi Pembelajaran',
     activities: [
-      'Latihan pemahaman konsep komprehensif',
-      'Evaluasi 3 representasi (makro, submikro, simbolik)',
-      'Penguatan konsep & telaah miskonsepsi',
+      '15 soal pilihan ganda mencakup Bab 1–4 secara proporsional',
+      'Pengacakan soal & opsi jawaban setiap pengulangan',
+      'Skor otomatis, umpan balik, dan pembahasan lengkap',
     ],
   },
 ];
@@ -394,97 +372,5 @@ export const MODULE_4_SECTIONS: LearningSection[] = [
       'Merangkum integrasi konsep, perhitungan, dan analisis data laju reaksi sebagai penutup materi.',
     ],
     scientificNote: 'Analisis data laju awal menjembatani hasil pengamatan laboratorium dengan pemodelan matematis kinetika kimia.',
-  },
-];
-
-// Data Bagian Belajar Modul 5
-export const MODULE_5_SECTIONS: LearningSection[] = [
-  {
-    id: 'sec-5-1',
-    code: 'Bagian 5.1',
-    title: 'Merancang Investigasi Kuantitatif',
-    subtitle: 'Eksperimen Pembentukan Endapan / Kekeruhan',
-    category: 'Proyek STEM',
-    summary: 'Menggunakan perubahan kekeruhan larutan untuk mengukur waktu reaksi secara objektif menggunakan sensor cahaya.',
-    keyPoints: [
-      'Prinsip Turbiditas: Pembentukan partikel koloid/endapan menghamburkan cahaya yang melewatinya.',
-      'Ketika larutan semakin keruh, intensitas cahaya yang mencapai sensor penerima akan berkurang.',
-      'Waktu reaksi dihitung dari saat reaktan dicampurkan hingga cahaya terhalang mencapai batas ambang tertentu.',
-    ],
-    scientificNote: 'Eksperimen klasik reaksi Natrium Tiosulfat (Na₂S₂O₃) dengan HCl menghasilkan endapan belerang kuning yang menyebabkan kekeruhan.',
-  },
-  {
-    id: 'sec-5-2',
-    code: 'Bagian 5.2',
-    title: 'Rangkaian Instrumen Arduino & LDR',
-    subtitle: 'Kombinasi Sumber Cahaya LED dan Detektor LDR',
-    category: 'Proyek STEM',
-    summary: 'Rangkaian sederhana STEM memanfaatkan mikrokontroler Arduino untuk mencatat data analog sensor secara real-time terhadap waktu.',
-    keyPoints: [
-      'Komponen Utama: LED (sumber cahaya stabil), Kuvet/Gelas Kimia, dan LDR (Light Dependent Resistor) sebagai pembaca cahaya.',
-      'Arduino membaca pin analog (0–1023) yang mewakili nilai hambatan LDR terhadap intensitas cahaya.',
-      'Data waktu dan nilai sensor dicatat dalam interval detik untuk memplot kurva transmisi cahaya.',
-    ],
-    scientificNote: 'Nilai pembacaan LDR BUKAN pengukuran langsung konsentrasi zat tanpa adanya kurva kalibrasi yang valid.',
-  },
-  {
-    id: 'sec-5-3',
-    code: 'Bagian 5.3',
-    title: 'Validitas Pengukuran & Keselamatan Lab',
-    subtitle: 'Pengendalian Variabel Alat dan Bahaya Gas SO₂',
-    category: 'Proyek STEM',
-    summary: 'Setiap eksperimen sains nyata wajib mempertimbangkan faktor ketidakpastian instrumen dan prosedur keselamatan laboratorium.',
-    keyPoints: [
-      'Kontrol Jarak & Wadah: Jarak LED–wadah–LDR dan posisi kuvet harus selalu sama pada setiap pengujian.',
-      'Cahaya Sekitar: Gunakan penutup gelap agar pembacaan sensor tidak dipengaruhi oleh lampu ruangan.',
-      'Peringatan Keselamatan: Reaksi tiosulfat + asam menghasilkan gas Sulfur Dioksida (SO₂) yang menyengat. Lakukan hanya di ruang berventilasi baik atau lemari asam.',
-    ],
-    scientificNote: 'Jangan pernah menyarankan eksperimen yang menghasilkan gas SO₂ dilakukan tanpa pengawasan guru di ruangan tertutup.',
-  },
-];
-
-// Data Bagian Belajar Modul 6
-export const MODULE_6_SECTIONS: LearningSection[] = [
-  {
-    id: 'sec-6-1',
-    code: 'Bagian 6.1',
-    title: 'Sintesis 3 Level Representasi Kimia',
-    subtitle: 'Keterpaduan Makroskopis, Submikroskopis, dan Simbolik',
-    category: 'Konsep & Rumus',
-    summary: 'Menghubungkan fenomena perubahan nyata di lab dengan perilaku partikel tak kasat mata dan persamaan matematis.',
-    keyPoints: [
-      'Makroskopis: Waktu gelembung, perubahan massa, atau kekeruhan yang teramati mata.',
-      'Submikroskopis: Frekuensi tumbukan efektif, orientasi molekul, dan energi kinetik melampaui Ea.',
-      'Simbolik: Rumus v = -Δ[R]/Δt, hukum laju v = k[A]^m[B]^n, serta grafik profil energi.',
-    ],
-    scientificNote: 'Pemahaman kimia yang utuh terbangun saat siswa mampu bolak-balik menerjemahkan ketiga representasi ini dengan lancar.',
-  },
-  {
-    id: 'sec-6-2',
-    code: 'Bagian 6.2',
-    title: 'Evaluasi Konsep Komprehensif',
-    subtitle: 'Cek Pemahaman Lintas Topik Bab 1 hingga Bab 5',
-    category: 'Konsep & Rumus',
-    summary: 'Menguji penalaran sains, penentuan variabel bebas/terikat, pembacaan grafik, dan miskonsepsi umum laju reaksi.',
-    keyPoints: [
-      'Menilai pemahaman tentang alasan katalis mempercepat reaksi tanpa mengubah ΔH.',
-      'Menelaah perbedaan pengaruh peningkatan suhu terhadap fraksi energi partikel.',
-      'Membedakan antara temuan data percobaan dengan dugaan hipotesis semata.',
-    ],
-    scientificNote: 'Evaluasi ini dirancang formatif untuk memetakan kekuatan konsep tanpa menyimpan data pribadi siswa.',
-  },
-  {
-    id: 'sec-6-3',
-    code: 'Bagian 6.3',
-    title: 'Refleksi Diri & Rekomendasi Belajar',
-    subtitle: 'Capaian Kompetensi dan Tindak Lanjut Siswa',
-    category: 'Konsep & Rumus',
-    summary: 'Mengevaluasi kesiapan mandiri siswa dan memberikan rekomendasi modul yang perlu ditelaah kembali jika masih terdapat keraguan.',
-    keyPoints: [
-      'Checklist penguasaan: Menghitung laju, membaca grafik, menjelaskan tumbukan, dan menganalisis faktor reaksi.',
-      'Bimbingan belajar bertahap sebelum melanjutkan ke topik Kesetimbangan Kimia di semester berikutnya.',
-      'Apresiasi keterlibatan inkuiri ilmiah selama belajar di ReaksiLab XI.',
-    ],
-    scientificNote: 'Refleksi membantu membangun kesadaran metakognitif siswa mengenai cara mereka memahami konsep sains.',
   },
 ];

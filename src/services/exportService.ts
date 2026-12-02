@@ -99,7 +99,7 @@ export const exportService = {
     const wsGrades = XLSX.utils.json_to_sheet(gradesSheetData);
     XLSX.utils.book_append_sheet(workbook, wsGrades, 'Rekap Nilai');
 
-    // Sheet 3: Hasil Evaluasi Bab 6
+    // Sheet 3: Hasil Evaluasi Bab 5
     const filteredSubmissions = submissions.filter((sub) => {
       if (filters.kelas && filters.kelas !== 'all' && sub.kelas !== filters.kelas) return false;
       if (filters.studentId && filters.studentId !== 'all' && sub.studentId !== filters.studentId) return false;
@@ -119,7 +119,7 @@ export const exportService = {
       Status: sub.score >= config.kkm ? 'TUNTAS' : 'REMEDIAL',
     }));
     const wsEval = XLSX.utils.json_to_sheet(evalSheetData);
-    XLSX.utils.book_append_sheet(workbook, wsEval, 'Hasil Evaluasi Bab 6');
+    XLSX.utils.book_append_sheet(workbook, wsEval, 'Hasil Evaluasi Bab 5');
 
     // Sheet 4: Matriks Skor Dikotomi (1 = benar, 0 = salah)
     const publishedQuestions = questions.filter((q) => q.isPublished).sort((a, b) => a.order - b.order);

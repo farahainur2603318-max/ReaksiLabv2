@@ -422,7 +422,7 @@ export const GradeManagerTab: React.FC<GradeManagerTabProps> = ({
                         className="grade-inline-input"
                         value={g.posttest}
                         onChange={(e) => handleInlineChange(student.id, 'posttest', e.target.value)}
-                        title="Nilai Posttest / LKPD Evaluasi Bab 6"
+                        title="Nilai Posttest / LKPD Evaluasi Bab 5"
                       />
                     </td>
                     <td className="text-center">
@@ -687,7 +687,7 @@ export const GradeManagerTab: React.FC<GradeManagerTabProps> = ({
               </div>
 
               <div className="form-group">
-                <label className="form-label">Posttest Bab 6 ({config.posttest}%)</label>
+                <label className="form-label">Posttest Bab 5 ({config.posttest}%)</label>
                 <input
                   type="number"
                   min="0"
