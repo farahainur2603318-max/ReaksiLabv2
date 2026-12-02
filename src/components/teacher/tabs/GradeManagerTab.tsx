@@ -30,30 +30,36 @@ export const GradeManagerTab: React.FC<GradeManagerTabProps> = ({
   const [selectedClass, setSelectedClass] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Local Editable Grades State (untuk edit langsung di tabel atau modal)
-  const [localGrades, setLocalGrades] = useState<Record<string, StudentGrade>>(() => {
+  // State edit lokal sementara digabung dengan data database terkini (default 0 jika belum ada nilai)
+  const [editedGrades, setEditedGrades] = useState<Record<string, StudentGrade>>({});
+
+  const localGrades = useMemo(() => {
     const map: Record<string, StudentGrade> = {};
     grades.forEach((g) => {
       map[g.studentId] = { ...g };
     });
-    // Pastikan semua siswa punya entri grade
     students.forEach((s) => {
       if (!map[s.id]) {
         map[s.id] = {
           studentId: s.id,
-          tugas: 75,
-          kuis: 75,
-          pretest: 70,
-          posttest: 75,
-          ujian: 75,
-          finalScore: 74.5,
+          tugas: 0,
+          kuis: 0,
+          pretest: 0,
+          posttest: 0,
+          ujian: 0,
+          finalScore: 0,
           isPassed: false,
           notes: '',
         };
       }
     });
+    Object.entries(editedGrades).forEach(([id, g]) => {
+      if (map[id]) {
+        map[id] = g;
+      }
+    });
     return map;
-  });
+  }, [students, grades, editedGrades]);
 
   // State Feedback Notifikasi
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -115,8 +121,8 @@ export const GradeManagerTab: React.FC<GradeManagerTabProps> = ({
   // Handler Perubahan Nilai Inline
   const handleInlineChange = (studentId: string, field: 'tugas' | 'kuis' | 'pretest' | 'posttest' | 'ujian', rawVal: string) => {
     const val = Math.min(100, Math.max(0, Number(rawVal) || 0));
-    setLocalGrades((prev) => {
-      const current = prev[studentId] || {
+    setEditedGrades((prev) => {
+      const current = prev[studentId] || localGrades[studentId] || {
         studentId,
         tugas: 0,
         kuis: 0,
@@ -149,6 +155,11 @@ export const GradeManagerTab: React.FC<GradeManagerTabProps> = ({
     const grade = localGrades[studentId];
     if (grade) {
       onSaveGrade(grade);
+      setEditedGrades((prev) => {
+        const next = { ...prev };
+        delete next[studentId];
+        return next;
+      });
       showToast(`Nilai untuk siswa berhasil diperbarui dan disimpan ke database.`);
     }
   };
@@ -162,6 +173,7 @@ export const GradeManagerTab: React.FC<GradeManagerTabProps> = ({
       }
     });
     onBulkSaveGrades(toSave);
+    setEditedGrades({});
     showToast(`Berhasil menyimpan nilai untuk ${toSave.length} peserta didik secara persisten!`);
   };
 
@@ -169,13 +181,13 @@ export const GradeManagerTab: React.FC<GradeManagerTabProps> = ({
   const handleOpenEditModal = (student: StudentItem) => {
     const current = localGrades[student.id] || {
       studentId: student.id,
-      tugas: 80,
-      kuis: 80,
-      pretest: 75,
-      posttest: 80,
-      ujian: 80,
-      finalScore: 79.5,
-      isPassed: true,
+      tugas: 0,
+      kuis: 0,
+      pretest: 0,
+      posttest: 0,
+      ujian: 0,
+      finalScore: 0,
+      isPassed: false,
       notes: '',
     };
     setEditingStudentId(student.id);
@@ -202,12 +214,12 @@ export const GradeManagerTab: React.FC<GradeManagerTabProps> = ({
       isPassed,
     };
 
-    setLocalGrades((prev) => ({
-      ...prev,
-      [editingStudentId]: updatedGrade,
-    }));
-
     onSaveGrade(updatedGrade);
+    setEditedGrades((prev) => {
+      const next = { ...prev };
+      delete next[editingStudentId];
+      return next;
+    });
     setEditingStudentId(null);
     showToast('Nilai peserta didik berhasil disimpan dan dihitung ulang.');
   };
@@ -222,8 +234,7 @@ export const GradeManagerTab: React.FC<GradeManagerTabProps> = ({
     }
 
     onSaveConfig(tempConfig);
-    // Hitung ulang semua localGrades
-    setLocalGrades((prev) => {
+    setEditedGrades((prev) => {
       const next: Record<string, StudentGrade> = {};
       Object.keys(prev).forEach((id) => {
         const item = prev[id];
@@ -336,6 +347,21 @@ export const GradeManagerTab: React.FC<GradeManagerTabProps> = ({
 
       {/* Tabel Input Nilai Komprehensif */}
       <div className="teacher-table-card">
+        {filteredStudents.length === 0 ? (
+          <div className="table-empty-state">
+            <span className="empty-icon">📝</span>
+            <h4>
+              {students.length === 0
+                ? 'Belum Ada Data Nilai Peserta Didik'
+                : 'Tidak Ada Peserta Didik pada Filter Ini'}
+            </h4>
+            <p>
+              {students.length === 0
+                ? 'Nilai tugas, kuis formatif, dan evaluasi akhir akan tampil setelah peserta didik masuk dengan akun terdaftar.'
+                : 'Cobalah mengubah kata kunci pencarian atau pilih semua kelas.'}
+            </p>
+          </div>
+        ) : (
         <div className="table-responsive">
           <table className="teacher-data-table grade-table">
             <thead>
@@ -484,6 +510,7 @@ export const GradeManagerTab: React.FC<GradeManagerTabProps> = ({
             </tbody>
           </table>
         </div>
+        )}
       </div>
 
       {/* MODAL PENGATURAN BOBOT & KKM / KKTP */}

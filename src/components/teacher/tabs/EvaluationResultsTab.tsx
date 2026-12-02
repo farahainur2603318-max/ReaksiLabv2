@@ -9,6 +9,7 @@
  */
 import React, { useState, useMemo } from 'react';
 import type { StudentSubmission, QuestionItem, GradingWeightConfig } from '../../../types';
+import { BAB_5_EVAL_QUIZ } from '../../chapters/chapter5/chapter5Data';
 
 interface EvaluationResultsTabProps {
   submissions: StudentSubmission[];
@@ -27,6 +28,11 @@ export const EvaluationResultsTab: React.FC<EvaluationResultsTabProps> = ({
 
   // Modal Inspeksi Jawaban Siswa
   const [inspectSubmission, setInspectSubmission] = useState<StudentSubmission | null>(null);
+
+  // Daftar kelas unik dari submisi nyata
+  const classOptions = useMemo(() => {
+    return Array.from(new Set(submissions.map((s) => s.kelas).filter(Boolean)));
+  }, [submissions]);
 
   // Submisi Terfilter
   const filteredSubmissions = useMemo(() => {
@@ -81,13 +87,46 @@ export const EvaluationResultsTab: React.FC<EvaluationResultsTabProps> = ({
   // Kategori: P < 0.30 (Sukar), 0.30 <= P <= 0.70 (Sedang), P > 0.70 (Mudah)
   const itemAnalysis = useMemo(() => {
     const published = questions.filter((q) => q.isPublished).sort((a, b) => a.order - b.order);
-    const totalN = filteredSubmissions.length;
+    const bab5Subs = filteredSubmissions.filter(
+      (s) => !s.evaluationType || s.evaluationType === 'evaluasi_akhir_bab5'
+    );
 
-    return published.map((q) => {
+    const targetQuestions: Array<{
+      id: number;
+      order: number;
+      topicName: string;
+      correctKey: string;
+      difficulty: string;
+    }> =
+      published.length > 0
+        ? published.map((q) => ({
+            id: q.id,
+            order: q.order || q.id,
+            topicName: q.topicName,
+            correctKey: q.correctKey,
+            difficulty: q.difficulty,
+          }))
+        : bab5Subs.length > 0
+          ? BAB_5_EVAL_QUIZ.map((q, idx) => {
+              const letters = ['A', 'B', 'C', 'D'];
+              const cIdx = q.options.findIndex((o) => o.id === q.correctOptionId);
+              return {
+                id: q.id,
+                order: idx + 1,
+                topicName: q.topicLabel,
+                correctKey: letters[cIdx >= 0 ? cIdx : 0],
+                difficulty: '-',
+              };
+            })
+          : [];
+
+    const evalPool = published.length > 0 ? filteredSubmissions : bab5Subs;
+    const totalN = evalPool.length;
+
+    return targetQuestions.map((q) => {
       let correctCount = 0;
 
-      filteredSubmissions.forEach((sub) => {
-        // Cek skor dikotomi atau jawaban
+      evalPool.forEach((sub) => {
         const isCorrect =
           sub.dichotomyScores?.[q.id] === 1 ||
           sub.answers?.[q.id] === q.correctKey;
@@ -106,7 +145,6 @@ export const EvaluationResultsTab: React.FC<EvaluationResultsTabProps> = ({
         badgeClass = 'diff-hard';
       }
 
-      // Daya pembeda estimasi (D = (BA - BB) / (0.5 * N))
       let discrimination = 'Baik (Diterima)';
       if (pIndex < 0.2 || pIndex > 0.95) {
         discrimination = 'Perlu Revisi';
@@ -114,7 +152,7 @@ export const EvaluationResultsTab: React.FC<EvaluationResultsTabProps> = ({
 
       return {
         questionId: q.id,
-        order: q.order || q.id,
+        order: q.order,
         topicName: q.topicName,
         correctKey: q.correctKey,
         nominalDifficulty: q.difficulty,
@@ -240,7 +278,14 @@ export const EvaluationResultsTab: React.FC<EvaluationResultsTabProps> = ({
         </div>
 
         <div className="table-responsive">
-          <table className="teacher-data-table">
+          {itemAnalysis.length === 0 ? (
+            <div className="table-empty-state">
+              <span className="empty-icon">🧪</span>
+              <h4>Belum Ada Data Analisis Butir Soal</h4>
+              <p>Tambahkan butir soal pada tab Manajemen Bank Soal untuk melihat indeks kesukaran dan daya pembeda.</p>
+            </div>
+          ) : (
+            <table className="teacher-data-table">
             <thead>
               <tr>
                 <th style={{ width: '60px' }} className="text-center">No Soal</th>
@@ -282,6 +327,7 @@ export const EvaluationResultsTab: React.FC<EvaluationResultsTabProps> = ({
               ))}
             </tbody>
           </table>
+          )}
         </div>
       </div>
 
@@ -308,8 +354,11 @@ export const EvaluationResultsTab: React.FC<EvaluationResultsTabProps> = ({
               onChange={(e) => setSelectedClass(e.target.value)}
             >
               <option value="all">Semua Kelas ({submissions.length})</option>
-              <option value="XI MIPA 1">XI MIPA 1</option>
-              <option value="XI MIPA 2">XI MIPA 2</option>
+              {classOptions.map((cls) => (
+                <option key={cls} value={cls}>
+                  {cls}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -322,70 +371,85 @@ export const EvaluationResultsTab: React.FC<EvaluationResultsTabProps> = ({
       </div>
 
       <div className="teacher-table-card">
-        <div className="table-responsive">
-          <table className="teacher-data-table">
-            <thead>
-              <tr>
-                <th style={{ width: '45px' }} className="text-center">No</th>
-                <th>Nama Peserta Didik</th>
-                <th style={{ width: '110px' }}>Kelas</th>
-                <th style={{ width: '150px' }}>Waktu Selesai</th>
-                <th style={{ width: '90px' }} className="text-center">Benar</th>
-                <th style={{ width: '90px' }} className="text-center">Salah</th>
-                <th style={{ width: '100px' }} className="text-center">Nilai Akhir</th>
-                <th style={{ width: '110px' }} className="text-center">Status</th>
-                <th style={{ width: '120px' }} className="text-center">Rincian</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredSubmissions.map((sub, idx) => {
-                const isPassed = sub.score >= config.kkm;
-                return (
-                  <tr key={sub.id}>
-                    <td className="text-center text-muted">{idx + 1}</td>
-                    <td>
-                      <strong className="student-name-strong">{sub.studentName}</strong>
-                    </td>
-                    <td>
-                      <span className="class-pill">{sub.kelas}</span>
-                    </td>
-                    <td>
-                      <span className="time-text">{sub.submittedAt}</span>
-                    </td>
-                    <td className="text-center text-success font-bold">
-                      {sub.correctCount}
-                    </td>
-                    <td className="text-center text-danger font-bold">
-                      {sub.incorrectCount}
-                    </td>
-                    <td className="text-center">
-                      <span className={`final-score-pill ${isPassed ? 'passed' : 'failed'}`}>
-                        {sub.score}
-                      </span>
-                    </td>
-                    <td className="text-center">
-                      {isPassed ? (
-                        <span className="status-badge passed">TUNTAS</span>
-                      ) : (
-                        <span className="status-badge failed">REMEDIAL</span>
-                      )}
-                    </td>
-                    <td className="text-center">
-                      <button
-                        type="button"
-                        className="btn-action edit"
-                        onClick={() => setInspectSubmission(sub)}
-                        title="Lihat rincian lembar jawaban siswa"
-                      >
-                        🔍 Lembar
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        {filteredSubmissions.length === 0 ? (
+          <div className="table-empty-state">
+            <span className="empty-icon">📈</span>
+            <h4>Belum Ada Hasil Evaluasi Terdata</h4>
+            <p>Hasil pengerjaan evaluasi formatif (Bab 1–4) dan evaluasi pembelajaran akhir (Bab 5) oleh peserta didik akan muncul di sini.</p>
+          </div>
+        ) : (
+          <div className="table-responsive">
+            <table className="teacher-data-table">
+              <thead>
+                <tr>
+                  <th style={{ width: '45px' }} className="text-center">No</th>
+                  <th>Nama Peserta Didik</th>
+                  <th>Jenis Evaluasi</th>
+                  <th style={{ width: '110px' }}>Kelas</th>
+                  <th style={{ width: '150px' }}>Waktu Selesai</th>
+                  <th style={{ width: '90px' }} className="text-center">Benar</th>
+                  <th style={{ width: '90px' }} className="text-center">Salah</th>
+                  <th style={{ width: '100px' }} className="text-center">Nilai Akhir</th>
+                  <th style={{ width: '110px' }} className="text-center">Status</th>
+                  <th style={{ width: '120px' }} className="text-center">Rincian</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredSubmissions.map((sub, idx) => {
+                  const isPassed = sub.score >= config.kkm;
+                  return (
+                    <tr key={sub.id}>
+                      <td className="text-center text-muted">{idx + 1}</td>
+                      <td>
+                        <strong className="student-name-strong">{sub.studentName}</strong>
+                        {sub.email && <div className="s-id-sub">{sub.email}</div>}
+                      </td>
+                      <td>
+                        <span className="code-badge secondary">
+                          {sub.evaluationLabel || 'Evaluasi Pembelajaran (Bab 5)'}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="class-pill">{sub.kelas}</span>
+                      </td>
+                      <td>
+                        <span className="time-text">{sub.submittedAt}</span>
+                      </td>
+                      <td className="text-center text-success font-bold">
+                        {sub.correctCount}
+                      </td>
+                      <td className="text-center text-danger font-bold">
+                        {sub.incorrectCount}
+                      </td>
+                      <td className="text-center">
+                        <span className={`final-score-pill ${isPassed ? 'passed' : 'failed'}`}>
+                          {sub.score}
+                        </span>
+                      </td>
+                      <td className="text-center">
+                        {isPassed ? (
+                          <span className="status-badge passed">TUNTAS</span>
+                        ) : (
+                          <span className="status-badge failed">REMEDIAL</span>
+                        )}
+                      </td>
+                      <td className="text-center">
+                        <button
+                          type="button"
+                          className="btn-action edit"
+                          onClick={() => setInspectSubmission(sub)}
+                          title="Lihat rincian lembar jawaban siswa"
+                        >
+                          🔍 Lembar
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* MODAL INSPEKSI JAWABAN SISWA */}

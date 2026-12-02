@@ -11,8 +11,11 @@
  * + Evaluasi Formatif Bab 2 (8 soal interaktif berbobot)
  */
 import React, { useState, useEffect, useRef } from 'react';
+import type { UserProfile } from '../../types';
+import { teacherStorageService } from '../../services/teacherStorageService';
 
 interface Chapter2Props {
+  currentUser?: UserProfile | null;
   onBackToHome: () => void;
   onPrevChapter: () => void;
   onNextChapter: () => void;
@@ -195,9 +198,13 @@ interface ChamberParticle {
   cooldown: number;
 }
 
-export const Chapter2: React.FC<Chapter2Props> = ({ onBackToHome, onPrevChapter, onNextChapter }) => {
+export const Chapter2: React.FC<Chapter2Props> = ({ currentUser, onBackToHome, onPrevChapter, onNextChapter }) => {
   // Tab aktif (2.1, 2.2, 2.3, 2.4, Evaluasi)
   const [activeSectionId, setActiveSectionId] = useState<string>('sec-2-1');
+
+  useEffect(() => {
+    teacherStorageService.recordSectionVisit(currentUser, 'bab2', activeSectionId);
+  }, [currentUser, activeSectionId]);
 
   // ================= STATE INTERAKTIF SUBBAB 2.1 =================
   const [concFactor, setConcFactor] = useState<number>(2); // 1 = 0.5 M, 2 = 1.0 M, 3 = 2.0 M
@@ -2101,6 +2108,20 @@ export const Chapter2: React.FC<Chapter2Props> = ({ onBackToHome, onPrevChapter,
                     className="btn btn-primary"
                     onClick={() => {
                       setQuizSubmitted(true);
+                      const dichotomyScores: Record<number, number> = {};
+                      CHAPTER_2_QUIZ.forEach((q) => {
+                        dichotomyScores[q.id] = quizAnswers[q.id] === q.correctKey ? 1 : 0;
+                      });
+                      teacherStorageService.recordFormativeEvaluation({
+                        user: currentUser,
+                        chapter: 'bab2',
+                        chapterTitle: 'Evaluasi Formatif Bab 2',
+                        score: quizScore,
+                        correctCount: quizCorrectCount,
+                        totalQuestions: CHAPTER_2_QUIZ.length,
+                        answers: quizAnswers,
+                        dichotomyScores,
+                      });
                       const el = document.getElementById('eval-score-banner-bab2');
                       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                     }}

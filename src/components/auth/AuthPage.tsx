@@ -3,10 +3,9 @@
  * Halaman Gerbang Awal (Sebelum Beranda) ReaksiLab XI.
  *
  * Fitur:
- * - Log In (dengan opsi masuk instan menggunakan Akun Google)
+ * - Log In (dengan opsi masuk menggunakan Akun Google atau Email & Kata Sandi)
  * - Register (pendaftaran akun siswa kelas XI atau guru kimia)
  * - Forget Password (pemulihan kata sandi interaktif)
- * - Masuk Cepat sebagai Tamu (eksplorasi langsung tanpa akun)
  * - Visual Laju Reaksi Interaktif (tumbukan efektif partikel, kurva laju, gelas reaksi, dan faktor penentu)
  */
 import React, { useState } from 'react';
@@ -21,18 +20,18 @@ import {
 
 interface AuthPageProps {
   onLoginSuccess: (user: UserProfile) => void;
-  onExploreAsGuest: () => void;
 }
 
 type AuthMode = 'login' | 'register' | 'forgot';
 
-export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess, onExploreAsGuest }) => {
+export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess }) => {
   const [authMode, setAuthMode] = useState<AuthMode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [role, setRole] = useState<'siswa' | 'guru'>('siswa');
+  const [kelas, setKelas] = useState<string>('XI MIPA 1');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
@@ -74,7 +73,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess, onExploreAsG
     setFeedbackMessage(null);
 
     try {
-      const user = await signInWithEmail(email.trim(), password, role);
+      const user = await signInWithEmail(email.trim(), password);
       setFeedbackMessage({
         type: 'success',
         text: `Selamat datang kembali, ${user.name}! Mengalihkan...`,
@@ -112,7 +111,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess, onExploreAsG
     setFeedbackMessage(null);
 
     try {
-      const newUser = await registerWithEmail(email.trim(), password, fullName.trim(), role);
+      const newUser = await registerWithEmail(email.trim(), password, fullName.trim(), role, kelas);
       setFeedbackMessage({
         type: 'success',
         text: 'Pendaftaran berhasil! Akun Anda telah dibuat. Mengalihkan...',
@@ -472,6 +471,29 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess, onExploreAsG
                   </div>
                 </div>
 
+                {role === 'siswa' && (
+                  <div className="form-group">
+                    <label htmlFor="reg-kelas" className="field-label">
+                      Kelas / Rombongan Belajar
+                    </label>
+                    <div className="input-wrap">
+                      <span className="input-icon" aria-hidden="true">🏫</span>
+                      <select
+                        id="reg-kelas"
+                        value={kelas}
+                        onChange={(e) => setKelas(e.target.value)}
+                        className="auth-input"
+                      >
+                        <option value="XI MIPA 1">XI MIPA 1</option>
+                        <option value="XI MIPA 2">XI MIPA 2</option>
+                        <option value="XI MIPA 3">XI MIPA 3</option>
+                        <option value="XI MIPA 4">XI MIPA 4</option>
+                        <option value="XI MIPA 5">XI MIPA 5</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
+
                 <div className="form-group">
                   <label htmlFor="reg-password" className="field-label">
                     Kata Sandi (Minimal 6 Karakter)
@@ -571,23 +593,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess, onExploreAsG
               </form>
             </div>
           )}
-
-          {/* Akses Tamu Langsung (Akses Tanpa Login) */}
-          <div className="auth-guest-bypass">
-            <span className="guest-divider-text">atau eksplorasi materi langsung:</span>
-            <button
-              type="button"
-              className="btn-guest-explore"
-              onClick={onExploreAsGuest}
-              title="Masuk ke Beranda tanpa akun (Open Access)"
-            >
-              <span>🚀 Masuk sebagai Tamu (Akses Terbuka)</span>
-              <span className="guest-arrow" aria-hidden="true">→</span>
-            </button>
-            <p className="guest-disclaimer">
-              100% Bebas Biaya • Seluruh Bab 1 s.d. 6 dapat diakses penuh
-            </p>
-          </div>
         </div>
 
         {/* ================= SISI KANAN: VISUAL LAJU REAKSI MODERN ================= */}

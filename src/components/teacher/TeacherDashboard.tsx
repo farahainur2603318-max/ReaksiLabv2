@@ -1,17 +1,18 @@
 /**
  * components/teacher/TeacherDashboard.tsx
  * Komponen Utama Panel Guru (Teacher Dashboard) ReaksiLab XI.
- * Menyediakan sidebar responsif, header dengan breadcrumb dan profil guru,
- * kontrol hak akses (RBAC), serta mengoordinasikan 6 sub-modul utama:
- * 1. Dashboard (Overview)
- * 2. Data Peserta Didik (Student Management)
- * 3. Input & Manajemen Nilai (Grade Management)
- * 4. Manajemen Bank Soal (Question Bank CRUD)
- * 5. Hasil Evaluasi & Analisis Butir Soal (Item Analysis)
- * 6. Ekspor & Impor Data (Excel, CSV, SPSS/Jamovi, PDF)
+ * Hanya dapat diakses oleh akun dengan hak akses guru (`role === 'guru'`).
+ * Menampilkan data pengguna sebenarnya tanpa data dummy dan mendukung sinkronisasi database.
  */
-import React, { useState } from 'react';
-import type { UserProfile, StudentItem, StudentGrade, QuestionItem, GradingWeightConfig } from '../../types';
+import React, { useState, useEffect, useCallback } from 'react';
+import type {
+  UserProfile,
+  StudentItem,
+  StudentGrade,
+  QuestionItem,
+  GradingWeightConfig,
+  StudentLearningProgress,
+} from '../../types';
 import { teacherStorageService } from '../../services/teacherStorageService';
 import { TeacherOverviewTab } from './tabs/TeacherOverviewTab';
 import { StudentManagerTab } from './tabs/StudentManagerTab';
@@ -23,7 +24,6 @@ import { DataExportImportTab } from './tabs/DataExportImportTab';
 interface TeacherDashboardProps {
   currentUser: UserProfile | null;
   onBackToHome: () => void;
-  onSwitchToTeacherRole: () => void;
 }
 
 type TabType = 'overview' | 'students' | 'grades' | 'questions' | 'evaluation' | 'export';
@@ -31,28 +31,56 @@ type TabType = 'overview' | 'students' | 'grades' | 'questions' | 'evaluation' |
 export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   currentUser,
   onBackToHome,
-  onSwitchToTeacherRole,
 }) => {
   const [activeTab, setActiveTab] = useState<TabType>('overview');
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
 
-  // Data State dari teacherStorageService
   const [students, setStudents] = useState<StudentItem[]>(() => teacherStorageService.getStudents());
   const [grades, setGrades] = useState<StudentGrade[]>(() => teacherStorageService.getGrades());
   const [config, setConfig] = useState<GradingWeightConfig>(() => teacherStorageService.getGradingConfig());
   const [questions, setQuestions] = useState<QuestionItem[]>(() => teacherStorageService.getQuestions());
   const [submissions, setSubmissions] = useState(() => teacherStorageService.getSubmissions());
   const [activities, setActivities] = useState(() => teacherStorageService.getActivities());
+  const [progressList, setProgressList] = useState<StudentLearningProgress[]>(() =>
+    teacherStorageService.getAllProgress()
+  );
 
-  // Sinkronisasi data ulang jika dipanggil
-  const refreshData = () => {
+  const refreshData = useCallback(() => {
     setStudents(teacherStorageService.getStudents());
     setGrades(teacherStorageService.getGrades());
     setConfig(teacherStorageService.getGradingConfig());
     setQuestions(teacherStorageService.getQuestions());
     setSubmissions(teacherStorageService.getSubmissions());
     setActivities(teacherStorageService.getActivities());
-  };
+    setProgressList(teacherStorageService.getAllProgress());
+  }, []);
+
+  const handleSyncDatabase = useCallback(async () => {
+    setIsSyncing(true);
+    try {
+      await teacherStorageService.syncAllFromFirestore();
+      refreshData();
+    } finally {
+      setIsSyncing(false);
+    }
+  }, [refreshData]);
+
+  // Sinkronisasi otomatis saat Panel Guru dibuka & dengarkan pembaruan data real-time
+  useEffect(() => {
+    let active = true;
+    if (currentUser?.role === 'guru') {
+      void teacherStorageService.syncAllFromFirestore().then(() => {
+        if (active) refreshData();
+      });
+    }
+    const onDataUpdated = () => refreshData();
+    window.addEventListener('reaksilab-data-updated', onDataUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener('reaksilab-data-updated', onDataUpdated);
+    };
+  }, [currentUser?.role, refreshData]);
 
   // Handlers untuk Siswa
   const handleSaveStudent = (student: StudentItem) => {
@@ -111,49 +139,37 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     refreshData();
   };
 
-  // Reset Data Demo
-  const handleResetDemoData = () => {
-    if (window.confirm('Kembalikan seluruh data siswa, nilai, bank soal, dan hasil evaluasi ke setelan awal pabrik (demo data)?')) {
-      teacherStorageService.resetToDefault();
-      refreshData();
-    }
-  };
-
   // ================= ROLE-BASED ACCESS CONTROL (RBAC) GATE =================
-  const isTeacher = currentUser?.role === 'guru';
+  const isTeacher = Boolean(currentUser?.isLoggedIn && currentUser?.role === 'guru');
 
   if (!isTeacher) {
     return (
       <div className="teacher-access-gate-container animate-fade-in">
         <div className="gate-card">
-          <div className="gate-icon-bubble">👨‍🏫</div>
+          <div className="gate-icon-bubble">🔒</div>
           <span className="gate-badge">HAK AKSES KHUSUS GURU</span>
-          <h2 className="gate-title">Panel Guru ReaksiLab XI</h2>
+          <h2 className="gate-title">Akses Panel Guru Dibatasi</h2>
           <p className="gate-desc">
-            Halaman ini merupakan pusat manajemen terpadu bagi Guru Mata Pelajaran Kimia untuk mengelola data peserta didik, penilaian berkala, kurasi bank soal LKPD Bab 5, analisis butir soal psikometrik, dan ekspor data ke SPSS/Jamovi.
+            Panel Guru hanya dapat diakses menggunakan akun yang terdaftar dengan peran <strong>Guru Kimia</strong>.
+            Silakan masuk dengan akun Guru Anda untuk mengelola data peserta didik, progres belajar, nilai, dan hasil evaluasi.
           </p>
 
           <div className="gate-status-box">
             <span>Status Akun Anda Saat Ini:</span>
             <strong>
-              {currentUser ? `${currentUser.name} (Role: ${currentUser.role.toUpperCase()})` : 'Penjelajah Tamu (Belum Masuk)'}
+              {currentUser?.isLoggedIn
+                ? `${currentUser.name} (${currentUser.email} — Role: ${currentUser.role.toUpperCase()})`
+                : 'Belum Masuk'}
             </strong>
           </div>
 
           <div className="gate-actions-row">
             <button
               type="button"
-              className="btn-gate-switch"
-              onClick={onSwitchToTeacherRole}
-            >
-              🚀 Masuk / Beralih ke Akun Guru Pengampu
-            </button>
-            <button
-              type="button"
               className="btn-gate-back"
               onClick={onBackToHome}
             >
-              ← Kembali ke Beranda Siswa
+              ← Kembali ke Beranda
             </button>
           </div>
         </div>
@@ -161,7 +177,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     );
   }
 
-  // Label Tab Aktif untuk Breadcrumb
   const tabTitles: Record<TabType, string> = {
     overview: 'Ringkasan Dashboard',
     students: 'Data Peserta Didik',
@@ -183,10 +198,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
               <span className="sidebar-role-badge">PANEL GURU</span>
             </div>
           </div>
-          <p className="sidebar-sub">Sistem Manajemen Evaluasi & Laboratorium Kimia</p>
+          <p className="sidebar-sub">Sistem Manajemen Evaluasi &amp; Laboratorium Kimia</p>
         </div>
 
-        {/* Menu Navigasi Sidebar */}
         <nav className="sidebar-nav-menu" role="navigation">
           <button
             type="button"
@@ -209,7 +223,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             }}
           >
             <span className="nav-icon">👥</span>
-            <span className="nav-text">Data Peserta Didik</span>
+            <span className="nav-text">Data &amp; Progres Siswa</span>
             <span className="nav-count-badge">{students.length}</span>
           </button>
 
@@ -222,7 +236,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             }}
           >
             <span className="nav-icon">📝</span>
-            <span className="nav-text">Input & Rekap Nilai</span>
+            <span className="nav-text">Input &amp; Rekap Nilai</span>
           </button>
 
           <button
@@ -247,7 +261,8 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             }}
           >
             <span className="nav-icon">📈</span>
-            <span className="nav-text">Hasil Evaluasi & Butir Soal</span>
+            <span className="nav-text">Hasil Evaluasi &amp; Butir Soal</span>
+            <span className="nav-count-badge">{submissions.length}</span>
           </button>
 
           <button
@@ -259,17 +274,16 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             }}
           >
             <span className="nav-icon">💾</span>
-            <span className="nav-text">Ekspor & Impor Data</span>
+            <span className="nav-text">Ekspor &amp; Impor Data</span>
           </button>
         </nav>
 
-        {/* Footer Sidebar: Profil Guru & Reset */}
         <div className="sidebar-footer">
           <div className="teacher-profile-card">
             <span className="teacher-avatar">👩‍🏫</span>
             <div className="teacher-info">
-              <strong className="teacher-name">{currentUser?.name || 'Guru Kimia'}</strong>
-              <span className="teacher-email">{currentUser?.email || 'guru@reaksilab.id'}</span>
+              <strong className="teacher-name">{currentUser?.name}</strong>
+              <span className="teacher-email">{currentUser?.email}</span>
             </div>
           </div>
 
@@ -277,16 +291,17 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             <button
               type="button"
               className="btn-sidebar-reset"
-              onClick={handleResetDemoData}
-              title="Kembalikan data ke setelan demo awal"
+              onClick={() => void handleSyncDatabase()}
+              disabled={isSyncing}
+              title="Sinkronkan ulang data terbaru dari database"
             >
-              🔄 Reset Data Demo
+              {isSyncing ? '⏳ Menyinkronkan...' : '🔄 Sinkronkan Database'}
             </button>
             <button
               type="button"
               className="btn-sidebar-home"
               onClick={onBackToHome}
-              title="Kembali ke Beranda Belajar Siswa"
+              title="Kembali ke Beranda Pembelajaran"
             >
               ← Kembali ke Beranda
             </button>
@@ -294,7 +309,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         </div>
       </aside>
 
-      {/* OVERLAY UNTUK MOBILE */}
       {isMobileSidebarOpen && (
         <div
           className="mobile-sidebar-overlay"
@@ -302,9 +316,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         ></div>
       )}
 
-      {/* KONTEN UTAMA DASHBOARD */}
       <div className="teacher-main-wrapper">
-        {/* Top Navbar Panel Guru */}
         <header className="teacher-topbar">
           <div className="topbar-left">
             <button
@@ -334,12 +346,11 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
               className="btn-topbar-return"
               onClick={onBackToHome}
             >
-              🏠 Halaman Siswa
+              🏠 Beranda Belajar
             </button>
           </div>
         </header>
 
-        {/* Render Tab Konten Aktif */}
         <div className="teacher-content-container">
           {activeTab === 'overview' && (
             <TeacherOverviewTab
@@ -348,6 +359,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
               questions={questions}
               submissions={submissions}
               activities={activities}
+              progressList={progressList}
               config={config}
               onNavigateTab={(tab) => setActiveTab(tab as TabType)}
             />
@@ -356,6 +368,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           {activeTab === 'students' && (
             <StudentManagerTab
               students={students}
+              progressList={progressList}
               onSaveStudent={handleSaveStudent}
               onDeleteStudent={handleDeleteStudent}
             />

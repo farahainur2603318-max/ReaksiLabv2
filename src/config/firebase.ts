@@ -1,10 +1,6 @@
 /**
  * config/firebase.ts
- * Inisialisasi dan Layanan Firebase untuk ReaksiLab XI.
- *
- * Menggunakan Firebase SDK resmi dengan kredensial dari .env (Vite)
- * dilengkapi nilai fallback cerdas dan penanganan error defensif
- * agar aplikasi tidak pernah mengalami blank screen putih jika konfigurasi belum lengkap.
+ * Inisialisasi dan Layanan Firebase (Auth + Cloud Firestore) untuk ReaksiLab XI.
  */
 import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
 import {
@@ -20,15 +16,20 @@ import {
   type User,
   type Auth,
 } from 'firebase/auth';
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  type Firestore,
+} from 'firebase/firestore';
 import type { UserProfile } from '../types';
 
-// Membersihkan nilai env dari kemungkinan tanda kutip
 const cleanEnv = (val?: string): string => {
   if (!val) return '';
   return val.replace(/^["']|["']$/g, '').trim();
 };
 
-// Konfigurasi Firebase dengan fallback proyek reaksilab-xi-laju-reaksi
 export const firebaseConfig = {
   apiKey: cleanEnv(import.meta.env.VITE_FIREBASE_API_KEY) || 'AIzaSyBVBDxu7pNV9xCL3iW9CPDyjiUhQO3BeLE',
   authDomain: cleanEnv(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN) || 'reaksilab-xi-laju-reaksi.firebaseapp.com',
@@ -39,19 +40,19 @@ export const firebaseConfig = {
   measurementId: cleanEnv(import.meta.env.VITE_FIREBASE_MEASUREMENT_ID) || 'G-GCZYY4LYJD',
 };
 
-// Inisialisasi Firebase secara aman (Defensive Initialization)
-// Mencegah uncaught exception saat bundle dimuat di peramban
 let appInstance: FirebaseApp | null = null;
 let authInstance: Auth | null = null;
+let dbInstance: Firestore | null = null;
 let isInitialized = false;
 
 try {
   if (firebaseConfig.apiKey && firebaseConfig.apiKey.length > 10) {
     appInstance = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
     authInstance = getAuth(appInstance);
+    dbInstance = getFirestore(appInstance);
     isInitialized = true;
   } else {
-    console.warn('Firebase API Key belum terkonfigurasi. Mode fallback aktif.');
+    console.warn('Firebase API Key belum terkonfigurasi. Mode fallback lokal aktif.');
   }
 } catch (err) {
   console.warn('Peringatan inisialisasi Firebase (Safe Mode aktif):', err);
@@ -59,24 +60,48 @@ try {
 
 export const app = appInstance as FirebaseApp;
 export const auth = authInstance as Auth;
+export const db = dbInstance as Firestore | null;
 export const isFirebaseConfigured = isInitialized;
 
-// Provider Autentikasi Google
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({
   prompt: 'select_account',
 });
 
-/**
- * Mengubah objek User Firebase menjadi UserProfile ReaksiLab
- */
-export const formatFirebaseUser = (user: User, role: 'siswa' | 'guru' = 'siswa', method: 'google' | 'email' = 'email'): UserProfile => {
+const USER_ACCOUNTS_CACHE_KEY = 'reaksilab_user_accounts_v2';
+
+function readLocalAccountRegistry(): Record<string, { role: 'siswa' | 'guru'; kelas?: string; name?: string }> {
+  try {
+    const raw = localStorage.getItem(USER_ACCOUNTS_CACHE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalAccountRegistry(uid: string, data: { role: 'siswa' | 'guru'; kelas?: string; name?: string }) {
+  try {
+    const map = readLocalAccountRegistry();
+    map[uid] = data;
+    localStorage.setItem(USER_ACCOUNTS_CACHE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export const formatFirebaseUser = (
+  user: User,
+  role: 'siswa' | 'guru' = 'siswa',
+  method: 'google' | 'email' = 'email',
+  kelas = 'XI MIPA 1'
+): UserProfile => {
   const isGoogle = method === 'google' || user.providerData.some((p) => p.providerId === 'google.com');
   return {
     uid: user.uid,
     name: user.displayName || user.email?.split('@')[0] || 'Pengguna ReaksiLab',
     email: user.email || '',
-    role: role,
+    role,
+    kelas: role === 'siswa' ? kelas : undefined,
     avatar: isGoogle ? '🧪' : role === 'guru' ? '👨‍🏫' : '🧑‍🔬',
     photoURL: user.photoURL || undefined,
     isLoggedIn: true,
@@ -85,12 +110,64 @@ export const formatFirebaseUser = (user: User, role: 'siswa' | 'guru' = 'siswa',
 };
 
 /**
- * Menerjemahkan kode error Firebase Auth ke pesan Bahasa Indonesia yang ramah
+ * Mengambil role & kelas akun dari Firestore (fallback cache lokal jika offline)
  */
+export const fetchStoredAccountMeta = async (
+  uid: string
+): Promise<{ role: 'siswa' | 'guru'; kelas?: string; name?: string } | null> => {
+  const localMap = readLocalAccountRegistry();
+  if (dbInstance) {
+    try {
+      const snap = await getDoc(doc(dbInstance, 'users', uid));
+      if (snap.exists()) {
+        const data = snap.data() as { role?: string; kelas?: string; name?: string };
+        const resolvedRole: 'siswa' | 'guru' = data.role === 'guru' ? 'guru' : 'siswa';
+        const meta = { role: resolvedRole, kelas: data.kelas || 'XI MIPA 1', name: data.name };
+        writeLocalAccountRegistry(uid, meta);
+        return meta;
+      }
+    } catch (err) {
+      console.warn('Firestore read user meta fallback ke lokal:', err);
+    }
+  }
+  return localMap[uid] || null;
+};
+
+/**
+ * Menyimpan profil akun terdaftar ke Firestore & cache lokal
+ */
+export const persistUserAccountMeta = async (profile: UserProfile): Promise<void> => {
+  if (!profile.uid) return;
+  writeLocalAccountRegistry(profile.uid, {
+    role: profile.role,
+    kelas: profile.kelas,
+    name: profile.name,
+  });
+  if (dbInstance) {
+    try {
+      await setDoc(
+        doc(dbInstance, 'users', profile.uid),
+        {
+          uid: profile.uid,
+          name: profile.name,
+          email: profile.email,
+          role: profile.role,
+          kelas: profile.kelas || null,
+          loginMethod: profile.loginMethod || 'email',
+          lastLoginAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+    } catch (err) {
+      console.warn('Firestore write user meta ditunda/gagal:', err);
+    }
+  }
+};
+
 export const getFirebaseAuthErrorMessage = (errorCode: string): string => {
   switch (errorCode) {
     case 'auth/invalid-api-key':
-      return 'Kunci API Firebase tidak valid atau belum diatur di Cloudflare Pages.';
+      return 'Kunci API Firebase tidak valid atau belum diatur.';
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
       return 'Email atau kata sandi yang Anda masukkan salah. Silakan periksa kembali.';
@@ -107,9 +184,9 @@ export const getFirebaseAuthErrorMessage = (errorCode: string): string => {
     case 'auth/popup-blocked':
       return 'Jendela pop-up login Google diblokir oleh peramban (browser). Harap izinkan pop-up untuk situs ini.';
     case 'auth/unauthorized-domain':
-      return 'Domain Cloudflare ini (*.pages.dev) belum diizinkan di Firebase Console. Harap tambahkan domain ini pada menu Authentication -> Settings -> Authorized domains di Firebase Console.';
+      return 'Domain ini belum diizinkan di Firebase Console (Authentication -> Settings -> Authorized domains).';
     case 'auth/operation-not-allowed':
-      return 'Metode login ini belum diaktifkan di Firebase Console. Harap aktifkan Google / Email di menu Authentication -> Sign-in method.';
+      return 'Metode login ini belum diaktifkan di Firebase Console.';
     case 'auth/network-request-failed':
       return 'Gagal terhubung ke server Firebase. Periksa koneksi internet Anda.';
     case 'auth/too-many-requests':
@@ -120,41 +197,51 @@ export const getFirebaseAuthErrorMessage = (errorCode: string): string => {
 };
 
 /**
- * 1. Masuk dengan Akun Google (Real Firebase Google Sign-In with Popup)
+ * 1. Masuk dengan Akun Google
  */
 export const signInWithGoogle = async (): Promise<UserProfile> => {
   if (!authInstance || !isInitialized) {
     throw { code: 'auth/invalid-api-key', message: 'Layanan Firebase belum siap.' };
   }
   const result = await signInWithPopup(authInstance, googleProvider);
-  return formatFirebaseUser(result.user, 'siswa', 'google');
+  const stored = await fetchStoredAccountMeta(result.user.uid);
+  const role: 'siswa' | 'guru' = stored?.role || 'siswa';
+  const kelas = stored?.kelas || 'XI MIPA 1';
+  const profile = formatFirebaseUser(result.user, role, 'google', kelas);
+  await persistUserAccountMeta(profile);
+  return profile;
 };
 
 /**
- * 2. Masuk dengan Email & Kata Sandi (Real Firebase Email Sign-In)
+ * 2. Masuk dengan Email & Kata Sandi
  */
-export const signInWithEmail = async (email: string, pass: string, role: 'siswa' | 'guru' = 'siswa'): Promise<UserProfile> => {
+export const signInWithEmail = async (email: string, pass: string): Promise<UserProfile> => {
   if (!authInstance || !isInitialized) {
     throw { code: 'auth/invalid-api-key', message: 'Layanan Firebase belum siap.' };
   }
   const result = await signInWithEmailAndPassword(authInstance, email, pass);
-  return formatFirebaseUser(result.user, role, 'email');
+  const stored = await fetchStoredAccountMeta(result.user.uid);
+  const role: 'siswa' | 'guru' = stored?.role || 'siswa';
+  const kelas = stored?.kelas || 'XI MIPA 1';
+  const profile = formatFirebaseUser(result.user, role, 'email', kelas);
+  await persistUserAccountMeta(profile);
+  return profile;
 };
 
 /**
- * 3. Daftar Akun Baru dengan Email & Kata Sandi (Real Firebase Register)
+ * 3. Daftar Akun Baru dengan Email & Kata Sandi
  */
 export const registerWithEmail = async (
   email: string,
   pass: string,
   fullName: string,
-  role: 'siswa' | 'guru' = 'siswa'
+  role: 'siswa' | 'guru' = 'siswa',
+  kelas = 'XI MIPA 1'
 ): Promise<UserProfile> => {
   if (!authInstance || !isInitialized) {
     throw { code: 'auth/invalid-api-key', message: 'Layanan Firebase belum siap.' };
   }
   const result = await createUserWithEmailAndPassword(authInstance, email, pass);
-  // Perbarui nama profil di Firebase
   if (fullName.trim()) {
     try {
       await updateProfile(result.user, { displayName: fullName.trim() });
@@ -162,11 +249,18 @@ export const registerWithEmail = async (
       // ignore non-critical profile update error
     }
   }
-  return formatFirebaseUser({ ...result.user, displayName: fullName.trim() } as User, role, 'email');
+  const profile = formatFirebaseUser(
+    { ...result.user, displayName: fullName.trim() } as User,
+    role,
+    'email',
+    kelas
+  );
+  await persistUserAccountMeta(profile);
+  return profile;
 };
 
 /**
- * 4. Kirim Tautan Reset Kata Sandi (Real Firebase Password Reset)
+ * 4. Kirim Tautan Reset Kata Sandi
  */
 export const resetUserPassword = async (email: string): Promise<void> => {
   if (!authInstance || !isInitialized) {
@@ -176,7 +270,7 @@ export const resetUserPassword = async (email: string): Promise<void> => {
 };
 
 /**
- * 5. Keluar dari Akun (Real Firebase Sign-Out)
+ * 5. Keluar dari Akun
  */
 export const logoutFromFirebase = async (): Promise<void> => {
   if (authInstance && isInitialized) {

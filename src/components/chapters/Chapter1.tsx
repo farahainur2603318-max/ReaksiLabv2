@@ -16,8 +16,11 @@
  */
 import React, { useState, useEffect } from 'react';
 import { LabFormulaBox } from '../LabFormulaBox';
+import type { UserProfile } from '../../types';
+import { teacherStorageService } from '../../services/teacherStorageService';
 
 interface Chapter1Props {
+  currentUser?: UserProfile | null;
   onBackToHome: () => void;
   onNextChapter: () => void;
 }
@@ -258,9 +261,13 @@ const CHAPTER_1_QUIZ: ChapterQuizQuestion[] = [
   },
 ];
 
-export const Chapter1: React.FC<Chapter1Props> = ({ onBackToHome, onNextChapter }) => {
+export const Chapter1: React.FC<Chapter1Props> = ({ currentUser, onBackToHome, onNextChapter }) => {
   // Subbab aktif (1.1, 1.2, 1.3, 1.4)
   const [activeSectionId, setActiveSectionId] = useState<string>('sec-1-1');
+
+  useEffect(() => {
+    teacherStorageService.recordSectionVisit(currentUser, 'bab1', activeSectionId);
+  }, [currentUser, activeSectionId]);
 
   // ================= STATE INTERAKTIF SUBBAB 1.1 =================
   const [sorterSelections, setSorterSelections] = useState<Record<string, 'cepat' | 'sedang' | 'lambat'>>({});
@@ -1686,6 +1693,20 @@ export const Chapter1: React.FC<Chapter1Props> = ({ onBackToHome, onNextChapter 
                     className="btn btn-primary"
                     onClick={() => {
                       setQuizSubmitted(true);
+                      const dichotomyScores: Record<number, number> = {};
+                      CHAPTER_1_QUIZ.forEach((q) => {
+                        dichotomyScores[q.id] = quizAnswers[q.id] === q.correctKey ? 1 : 0;
+                      });
+                      teacherStorageService.recordFormativeEvaluation({
+                        user: currentUser,
+                        chapter: 'bab1',
+                        chapterTitle: 'Evaluasi Formatif Bab 1',
+                        score: quizScore,
+                        correctCount: quizCorrectCount,
+                        totalQuestions: CHAPTER_1_QUIZ.length,
+                        answers: quizAnswers,
+                        dichotomyScores,
+                      });
                       const el = document.getElementById('eval-score-banner');
                       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                     }}

@@ -12,7 +12,9 @@
  * - Halaman Evaluasi Terpisah:
  *   Evaluasi Formatif Bab 3 (10 soal fenomena baru C2–C4 dengan pengacakan soal & opsi tiap pengulangan)
  */
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import type { UserProfile } from '../../types';
+import { teacherStorageService } from '../../services/teacherStorageService';
 import {
   CHAPTER_3_TABS,
   SUBBAB_3_CONTENT,
@@ -31,6 +33,7 @@ import {
 } from './chapter3/FactorSimulations';
 
 interface Chapter3Props {
+  currentUser?: UserProfile | null;
   onBackToHome: () => void;
   onPrevChapter: () => void;
   onNextChapter: () => void;
@@ -60,11 +63,16 @@ const renderSimulationByFactor = (subbabId: FactorSubbabId) => {
 };
 
 export const Chapter3: React.FC<Chapter3Props> = ({
+  currentUser,
   onBackToHome,
   onPrevChapter,
   onNextChapter,
 }) => {
   const [activeSectionId, setActiveSectionId] = useState<Chapter3TabId>('sec-3-1');
+
+  useEffect(() => {
+    teacherStorageService.recordSectionVisit(currentUser, 'bab3', activeSectionId);
+  }, [currentUser, activeSectionId]);
 
   // State Evaluasi Formatif Bab 3 (diacak saat mount dan setiap pengulangan)
   const [shuffledQuiz, setShuffledQuiz] = useState<ShuffledQuizQuestion[]>(() =>
@@ -523,6 +531,24 @@ export const Chapter3: React.FC<Chapter3Props> = ({
                     className="btn btn-primary"
                     onClick={() => {
                       setQuizSubmitted(true);
+                      const dichotomyScores: Record<number, number> = {};
+                      const mappedAnswers: Record<number, string> = {};
+                      shuffledQuiz.forEach((q) => {
+                        const chosenId = quizAnswers[q.id];
+                        const chosenOpt = q.shuffledOptions.find((o) => o.id === chosenId);
+                        mappedAnswers[q.id] = chosenOpt ? chosenOpt.key : '';
+                        dichotomyScores[q.id] = chosenId === q.correctOptionId ? 1 : 0;
+                      });
+                      teacherStorageService.recordFormativeEvaluation({
+                        user: currentUser,
+                        chapter: 'bab3',
+                        chapterTitle: 'Evaluasi Formatif Bab 3',
+                        score: quizScore,
+                        correctCount: quizCorrectCount,
+                        totalQuestions: shuffledQuiz.length,
+                        answers: mappedAnswers,
+                        dichotomyScores,
+                      });
                       setTimeout(() => {
                         const el = document.getElementById('eval-score-banner-bab3');
                         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });

@@ -65,7 +65,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
           </p>
 
           <div className="footer-badges-pill">
-            <span className="privacy-pill-item">🔒 Tanpa Pengumpulan Data Siswa</span>
+            <span className="privacy-pill-item">🔒 Progres &amp; Evaluasi Terintegrasi</span>
             <span className="pill-dot" aria-hidden="true">•</span>
             <span className="privacy-pill-item">🌱 100% Bebas Biaya</span>
           </div>

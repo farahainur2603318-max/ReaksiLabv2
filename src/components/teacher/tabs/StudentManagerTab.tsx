@@ -4,16 +4,18 @@
  * CRUD Data Siswa (Nama, NIS, NISN, Kelas, Gender, Email), Pencarian, dan Filter Kelas.
  */
 import React, { useState, useMemo } from 'react';
-import type { StudentItem } from '../../../types';
+import type { StudentItem, StudentLearningProgress } from '../../../types';
 
 interface StudentManagerTabProps {
   students: StudentItem[];
+  progressList: StudentLearningProgress[];
   onSaveStudent: (student: StudentItem) => void;
   onDeleteStudent: (studentId: string) => void;
 }
 
 export const StudentManagerTab: React.FC<StudentManagerTabProps> = ({
   students,
+  progressList,
   onSaveStudent,
   onDeleteStudent,
 }) => {
@@ -182,18 +184,28 @@ export const StudentManagerTab: React.FC<StudentManagerTabProps> = ({
         {filteredStudents.length === 0 ? (
           <div className="table-empty-state">
             <span className="empty-icon">👥</span>
-            <h4>Tidak Ada Data Peserta Didik Ditemukan</h4>
-            <p>Cobalah mengganti kata kunci pencarian atau memilih filter kelas lainnya.</p>
-            <button
-              type="button"
-              className="btn-empty-reset"
-              onClick={() => {
-                setSearchQuery('');
-                setSelectedClass('all');
-              }}
-            >
-              Reset Filter Pencarian
-            </button>
+            <h4>
+              {students.length === 0
+                ? 'Belum Ada Peserta Didik Terdaftar'
+                : 'Tidak Ada Data Peserta Didik Ditemukan'}
+            </h4>
+            <p>
+              {students.length === 0
+                ? 'Peserta didik yang masuk dengan akun terdaftar atau ditambahkan oleh guru akan tampil di sini.'
+                : 'Cobalah mengganti kata kunci pencarian atau memilih filter kelas lainnya.'}
+            </p>
+            {students.length > 0 && (
+              <button
+                type="button"
+                className="btn-empty-reset"
+                onClick={() => {
+                  setSearchQuery('');
+                  setSelectedClass('all');
+                }}
+              >
+                Reset Filter Pencarian
+              </button>
+            )}
           </div>
         ) : (
           <div className="table-responsive">
@@ -201,69 +213,111 @@ export const StudentManagerTab: React.FC<StudentManagerTabProps> = ({
               <thead>
                 <tr>
                   <th style={{ width: '45px' }} className="text-center">No</th>
-                  <th style={{ width: '100px' }}>NIS</th>
-                  <th style={{ width: '130px' }}>NISN</th>
-                  <th>Nama Lengkap Siswa</th>
-                  <th style={{ width: '120px' }}>Kelas</th>
-                  <th style={{ width: '70px' }} className="text-center">L/P</th>
-                  <th>Email Siswa</th>
+                  <th>Nama Lengkap &amp; Email Akun</th>
+                  <th style={{ width: '110px' }}>Kelas</th>
+                  <th style={{ width: '140px' }}>Progres Belajar</th>
+                  <th>Formatif (Bab 1–4) &amp; Eval Akhir (Bab 5)</th>
                   <th style={{ width: '140px' }} className="text-center">Aksi</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredStudents.map((student, idx) => (
-                  <tr key={student.id}>
-                    <td className="text-center text-muted">{idx + 1}</td>
-                    <td>
-                      <code className="code-badge">{student.nis || '-'}</code>
-                    </td>
-                    <td>
-                      <code className="code-badge secondary">{student.nisn || '-'}</code>
-                    </td>
-                    <td>
-                      <div className="student-name-cell">
-                        <span className="avatar-letter" aria-hidden="true">
-                          {student.name.charAt(0).toUpperCase()}
-                        </span>
-                        <div>
-                          <strong className="s-name">{student.name}</strong>
-                          <span className="s-id-sub">ID: {student.id}</span>
+                {filteredStudents.map((student, idx) => {
+                  const prog = progressList.find(
+                    (p) =>
+                      p.uid === student.id ||
+                      (p.email && student.email && p.email.toLowerCase() === student.email.toLowerCase())
+                  );
+                  const pct = prog?.progressPercent || 0;
+                  const fScores = prog?.formativeScores || {};
+                  const finalEval = prog?.finalEvalScore;
+
+                  return (
+                    <tr key={student.id}>
+                      <td className="text-center text-muted">{idx + 1}</td>
+                      <td>
+                        <div className="student-name-cell">
+                          <span className="avatar-letter" aria-hidden="true">
+                            {student.name.charAt(0).toUpperCase()}
+                          </span>
+                          <div>
+                            <strong className="s-name">{student.name}</strong>
+                            <span className="s-id-sub">{student.email || `ID: ${student.id}`}</span>
+                            {(student.nis || student.nisn) && (
+                              <span className="s-id-sub">
+                                NIS: {student.nis || '-'} • NISN: {student.nisn || '-'}
+                              </span>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    </td>
-                    <td>
-                      <span className="class-pill">{student.kelas}</span>
-                    </td>
-                    <td className="text-center">
-                      <span className={`gender-badge ${student.gender === 'L' ? 'male' : 'female'}`}>
-                        {student.gender || '-'}
-                      </span>
-                    </td>
-                    <td>
-                      <span className="email-text">{student.email || '-'}</span>
-                    </td>
-                    <td className="text-center">
-                      <div className="action-button-group">
-                        <button
-                          type="button"
-                          className="btn-action edit"
-                          onClick={() => handleOpenEditModal(student)}
-                          title="Edit data siswa"
-                        >
-                          ✏️ Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-action delete"
-                          onClick={() => setDeletingStudentId(student.id)}
-                          title="Hapus data siswa"
-                        >
-                          🗑️
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td>
+                        <span className="class-pill">{student.kelas}</span>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                          <strong style={{ fontSize: '0.82rem', color: '#1e40af' }}>{pct}%</strong>
+                          <div className="progress-track" style={{ height: '7px' }}>
+                            <div
+                              className="progress-fill"
+                              style={{
+                                width: `${pct}%`,
+                                backgroundColor: pct >= 75 ? '#10b981' : '#2563eb',
+                              }}
+                            />
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', fontSize: '0.74rem' }}>
+                          {(['bab1', 'bab2', 'bab3', 'bab4'] as const).map((bKey, bIdx) => {
+                            const rec = fScores[bKey];
+                            return (
+                              <span
+                                key={bKey}
+                                className="code-badge secondary"
+                                style={{
+                                  background: rec ? '#dcfce7' : '#f1f5f9',
+                                  color: rec ? '#166534' : '#64748b',
+                                }}
+                              >
+                                B{bIdx + 1}: {rec ? rec.score : '—'}
+                              </span>
+                            );
+                          })}
+                          <span
+                            className="code-badge"
+                            style={{
+                              background: finalEval ? '#dbeafe' : '#f1f5f9',
+                              color: finalEval ? '#1e40af' : '#64748b',
+                            }}
+                          >
+                            Akhir: {finalEval ? finalEval.score : '—'}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="text-center">
+                        <div className="action-button-group">
+                          <button
+                            type="button"
+                            className="btn-action edit"
+                            onClick={() => handleOpenEditModal(student)}
+                            title="Edit data siswa"
+                          >
+                            ✏️ Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-action delete"
+                            onClick={() => setDeletingStudentId(student.id)}
+                            title="Hapus data siswa"
+                          >
+                            🗑️
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

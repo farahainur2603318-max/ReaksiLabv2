@@ -54,11 +54,11 @@ export const CtaSection: React.FC<CtaSectionProps> = ({ onStartExploration }) =>
 
           {/* Quick Perks / Trust */}
           <div className="cta-quick-perks">
-            <span>✓ Tanpa Registrasi Akun</span>
+            <span>✓ Akun Terdaftar &amp; Tersinkron</span>
             <span className="perk-separator">•</span>
             <span>✓ Gratis untuk Seluruh Sekolah</span>
             <span className="perk-separator">•</span>
-            <span>✓ Langsung Mulai dari Perangkat Anda</span>
+            <span>✓ Progres &amp; Nilai Tersimpan Otomatis</span>
           </div>
         </div>
       </div>

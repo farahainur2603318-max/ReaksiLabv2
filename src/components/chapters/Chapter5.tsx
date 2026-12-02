@@ -7,20 +7,25 @@
  * - Pengacakan urutan soal dan posisi opsi jawaban setiap pengulangan
  * - Skor otomatis (0–100, KKTP 75), umpan balik capaian, pembahasan jawaban, dan tombol mengulang evaluasi
  */
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import type { QuestionItem, UserProfile } from '../../types';
+import { teacherStorageService } from '../../services/teacherStorageService';
 import {
+  BAB_5_EVAL_QUIZ,
   generateShuffledBab5Quiz,
   type ChapterRefKey,
   type ShuffledBab5QuizQuestion,
 } from './chapter5/chapter5Data';
 
 interface Chapter5Props {
+  currentUser?: UserProfile | null;
   onBackToHome: () => void;
   onPrevChapter: () => void;
   onJumpChapter: (chapterKey: ChapterRefKey) => void;
 }
 
 export const Chapter5: React.FC<Chapter5Props> = ({
+  currentUser,
   onBackToHome,
   onPrevChapter,
   onJumpChapter,
@@ -31,6 +36,11 @@ export const Chapter5: React.FC<Chapter5Props> = ({
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [submitted, setSubmitted] = useState<boolean>(false);
   const [attemptCount, setAttemptCount] = useState<number>(1);
+  const [submissionNotice, setSubmissionNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    teacherStorageService.recordSectionVisit(currentUser, 'bab5', 'bab5-page');
+  }, [currentUser]);
 
   const handleSelectAnswer = (qId: number, optionId: string) => {
     if (submitted) return;
@@ -41,8 +51,56 @@ export const Chapter5: React.FC<Chapter5Props> = ({
     setShuffledQuiz(generateShuffledBab5Quiz());
     setAnswers({});
     setSubmitted(false);
+    setSubmissionNotice(null);
     setAttemptCount((prev) => prev + 1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSubmitEvaluation = () => {
+    setSubmitted(true);
+    if (currentUser?.isLoggedIn) {
+      const letters = ['A', 'B', 'C', 'D'];
+      const mappedQuestions: QuestionItem[] = BAB_5_EVAL_QUIZ.map((q, idx) => {
+        const correctIdx = q.options.findIndex((o) => o.id === q.correctOptionId);
+        return {
+          id: q.id,
+          order: idx + 1,
+          question: q.question,
+          options: q.options.map((o, i) => ({ key: letters[i] || 'A', text: o.text })),
+          correctKey: letters[correctIdx >= 0 ? correctIdx : 0],
+          explanation: q.explanation,
+          topicRef: q.chapterRef,
+          topicName: q.topicLabel,
+          difficulty: 'Sedang',
+          scoreWeight: Math.round(100 / BAB_5_EVAL_QUIZ.length),
+          isPublished: true,
+        };
+      });
+
+      const mappedAnswers: Record<number, string> = {};
+      BAB_5_EVAL_QUIZ.forEach((q) => {
+        const chosenOptId = answers[q.id];
+        const origIdx = q.options.findIndex((o) => o.id === chosenOptId);
+        if (origIdx >= 0) {
+          mappedAnswers[q.id] = letters[origIdx];
+        }
+      });
+
+      teacherStorageService.recordSubmission({
+        user: currentUser,
+        studentId: currentUser.uid,
+        studentName: currentUser.name,
+        email: currentUser.email,
+        kelas: currentUser.kelas || 'XI MIPA 1',
+        answers: mappedAnswers,
+        publishedQuestions: mappedQuestions,
+      });
+      setSubmissionNotice('Nilai evaluasi akhir dan progres Anda telah tersimpan otomatis ke database & Panel Guru.');
+    }
+    setTimeout(() => {
+      const el = document.getElementById('eval-score-banner-bab5');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 50);
   };
 
   const totalQuestions = shuffledQuiz.length;
@@ -187,13 +245,7 @@ export const Chapter5: React.FC<Chapter5Props> = ({
                 <button
                   type="button"
                   className="btn btn-primary"
-                  onClick={() => {
-                    setSubmitted(true);
-                    setTimeout(() => {
-                      const el = document.getElementById('eval-score-banner-bab5');
-                      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                    }, 50);
-                  }}
+                  onClick={handleSubmitEvaluation}
                   disabled={Object.keys(answers).length < totalQuestions}
                 >
                   {Object.keys(answers).length < totalQuestions
@@ -224,6 +276,9 @@ export const Chapter5: React.FC<Chapter5Props> = ({
                                 ', ',
                               )}. Anda dapat membuka ulang bab terkait lalu mengulangi evaluasi ini.`}
                       </p>
+                      {submissionNotice && (
+                        <span className="submission-sync-badge">✓ {submissionNotice}</span>
+                      )}
                     </div>
                   </div>
                   <button

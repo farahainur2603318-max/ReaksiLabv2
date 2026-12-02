@@ -70,11 +70,12 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate, current
               <option value="roadmap">🗺️ Peta 5 Modul Belajar</option>
               <option value="bab1">🧪 Bab 1: Mengenal Laju Reaksi</option>
               <option value="bab2">⚛️ Bab 2: Teori Tumbukan & Ea</option>
-              <option value="bab3">🔬 Bab 3: Faktor Laju (Lab Virtual)</option>
+              <option value="bab3">🔬 Bab 3: Faktor Laju</option>
               <option value="bab4">📊 Bab 4: Analisis Data & Hukum Laju</option>
               <option value="bab5">📝 Bab 5: Evaluasi Pembelajaran</option>
-              <option value="teacherdashboard">👨‍🏫 Panel Guru (Teacher Dashboard)</option>
-              <option value="auth">🔐 Portal Masuk / Akun</option>
+              {currentUser?.role === 'guru' && (
+                <option value="teacherdashboard">👨‍🏫 Panel Guru (Teacher Dashboard)</option>
+              )}
             </select>
             <span className="select-arrow" aria-hidden="true">▾</span>
           </div>
@@ -118,21 +119,23 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate, current
             </button>
           )}
 
-          {/* Tombol Akses Cepat Panel Guru */}
-          <button
-            type="button"
-            className={`btn-nav-teacher ${currentView === 'teacherdashboard' ? 'active' : ''}`}
-            onClick={() => onNavigate('teacherdashboard')}
-            title="Buka Panel Guru (Teacher Dashboard)"
-          >
-            <span aria-hidden="true">👨‍🏫</span>
-            <span className="btn-teacher-label">Panel Guru</span>
-          </button>
+          {/* Tombol Akses Panel Guru (Khusus akun dengan role Guru) */}
+          {currentUser?.role === 'guru' && (
+            <button
+              type="button"
+              className={`btn-nav-teacher ${currentView === 'teacherdashboard' ? 'active' : ''}`}
+              onClick={() => onNavigate('teacherdashboard')}
+              title="Buka Panel Guru (Teacher Dashboard)"
+            >
+              <span aria-hidden="true">👨‍🏫</span>
+              <span className="btn-teacher-label">Panel Guru</span>
+            </button>
+          )}
 
           {currentView === 'home' && (
-            <div className="access-chip" title="Seluruh Bab 1 s.d. 5 dapat diakses bebas tanpa login">
+            <div className="access-chip" title="Seluruh modul Bab 1 s.d. 5 tersedia bagi akun terdaftar">
               <span className="chip-indicator" aria-hidden="true"></span>
-              <span className="chip-text">Bab 1 s.d. 5 Terbuka Penuh</span>
+              <span className="chip-text">Bab 1 s.d. 5 Terbuka</span>
             </div>
           )}
 

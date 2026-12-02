@@ -1,9 +1,21 @@
 /**
  * services/teacherStorageService.ts
- * Layanan penyimpanan persisten untuk Panel Guru ReaksiLab XI.
- * Menyimpan data siswa, nilai, bank soal, hasil evaluasi, dan konfigurasi bobot.
- * Mendukung sinkronisasi localStorage dan seed data awal komprehensif.
+ * Layanan penyimpanan & sinkronisasi data pembelajaran dan Panel Guru ReaksiLab XI.
+ *
+ * - Tidak memuat data dummy: seluruh tabel dan statistik dimulai kosong hingga ada
+ *   akun pengguna sebenarnya yang login, belajar, dan mengumpulkan evaluasi.
+ * - Menyimpan data ke Cloud Firestore (jika aktif) sekaligus localStorage (_v2)
+ *   agar progres belajar, hasil evaluasi formatif (Bab 1–4), dan evaluasi akhir (Bab 5)
+ *   selalu tersinkronisasi berdasarkan identitas akun masing-masing.
  */
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  setDoc,
+} from 'firebase/firestore';
+import { db } from '../config/firebase';
 import type {
   StudentItem,
   StudentGrade,
@@ -11,395 +23,71 @@ import type {
   QuestionItem,
   StudentSubmission,
   TeacherActivity,
+  StudentLearningProgress,
+  UserProfile,
 } from '../types';
 
-// Default KKM & Bobot Penilaian (Kurikulum Merdeka / SMA XI Kimia)
 export const DEFAULT_GRADING_CONFIG: GradingWeightConfig = {
-  tugas: 20,    // 20%
-  kuis: 15,     // 15%
-  pretest: 10,  // 10%
-  posttest: 25, // 25%
-  ujian: 30,    // 30%
-  kkm: 75,      // Batas KKTP / KKM Kimia Kelas XI
+  tugas: 20,
+  kuis: 15,
+  pretest: 10,
+  posttest: 25,
+  ujian: 30,
+  kkm: 75,
 };
 
-// Data Awal Siswa (XI MIPA 1 & XI MIPA 2)
-const INITIAL_STUDENTS: StudentItem[] = [
-  { id: 'std-001', nis: '22101', nisn: '0061234501', name: 'Ahmad Faiz Pratama', kelas: 'XI MIPA 1', gender: 'L', email: 'ahmad.faiz@siswa.reaksilab.id' },
-  { id: 'std-002', nis: '22102', nisn: '0061234502', name: 'Annisa Rahmawati Putri', kelas: 'XI MIPA 1', gender: 'P', email: 'annisa.rp@siswa.reaksilab.id' },
-  { id: 'std-003', nis: '22103', nisn: '0061234503', name: 'Bagas Aditya Nugraha', kelas: 'XI MIPA 1', gender: 'L', email: 'bagas.an@siswa.reaksilab.id' },
-  { id: 'std-004', nis: '22104', nisn: '0061234504', name: 'Clarissa Aurelia Dewani', kelas: 'XI MIPA 1', gender: 'P', email: 'clarissa.ad@siswa.reaksilab.id' },
-  { id: 'std-005', nis: '22105', nisn: '0061234505', name: 'Dimas Satria Wibowo', kelas: 'XI MIPA 1', gender: 'L', email: 'dimas.sw@siswa.reaksilab.id' },
-  { id: 'std-006', nis: '22106', nisn: '0061234506', name: 'Fadhilah Nurul Izzah', kelas: 'XI MIPA 1', gender: 'P', email: 'fadhilah.ni@siswa.reaksilab.id' },
-  { id: 'std-007', nis: '22201', nisn: '0061234601', name: 'Gibran Rakabuming Arya', kelas: 'XI MIPA 2', gender: 'L', email: 'gibran.ra@siswa.reaksilab.id' },
-  { id: 'std-008', nis: '22202', nisn: '0061234602', name: 'Hana Safitri Maharani', kelas: 'XI MIPA 2', gender: 'P', email: 'hana.sm@siswa.reaksilab.id' },
-  { id: 'std-009', nis: '22203', nisn: '0061234603', name: 'Irfan Maulana Yusuf', kelas: 'XI MIPA 2', gender: 'L', email: 'irfan.my@siswa.reaksilab.id' },
-  { id: 'std-010', nis: '22204', nisn: '0061234604', name: 'Keisha Amanda Salsabila', kelas: 'XI MIPA 2', gender: 'P', email: 'keisha.as@siswa.reaksilab.id' },
-  { id: 'std-011', nis: '22205', nisn: '0061234605', name: 'M. Rizky Ramadhan', kelas: 'XI MIPA 2', gender: 'L', email: 'rizky.ramadhan@siswa.reaksilab.id' },
-  { id: 'std-012', nis: '22206', nisn: '0061234606', name: 'Nabila Zahra Syahira', kelas: 'XI MIPA 2', gender: 'P', email: 'nabila.zs@siswa.reaksilab.id' },
-];
+const TOTAL_LEARNING_MILESTONES = 22;
 
-// Helper kalkulasi nilai akhir
 export const calculateFinalScore = (
   g: { tugas: number; kuis: number; pretest: number; posttest: number; ujian: number },
   cfg: GradingWeightConfig
 ): { finalScore: number; isPassed: boolean } => {
   const totalWeight = cfg.tugas + cfg.kuis + cfg.pretest + cfg.posttest + cfg.ujian;
   const safeTotalWeight = totalWeight > 0 ? totalWeight : 100;
-  
-  const rawScore = (
-    g.tugas * cfg.tugas +
-    g.kuis * cfg.kuis +
-    g.pretest * cfg.pretest +
-    g.posttest * cfg.posttest +
-    g.ujian * cfg.ujian
-  ) / safeTotalWeight;
+
+  const rawScore =
+    (g.tugas * cfg.tugas +
+      g.kuis * cfg.kuis +
+      g.pretest * cfg.pretest +
+      g.posttest * cfg.posttest +
+      g.ujian * cfg.ujian) /
+    safeTotalWeight;
 
   const finalScore = Math.round(rawScore * 10) / 10;
   const isPassed = finalScore >= cfg.kkm;
   return { finalScore, isPassed };
 };
 
-// Data Awal Nilai Siswa
-const INITIAL_GRADES: StudentGrade[] = [
-  { studentId: 'std-001', tugas: 88, kuis: 85, pretest: 70, posttest: 90, ujian: 87, finalScore: 85.8, isPassed: true, notes: 'Sangat aktif pada simulasi faktor suhu.' },
-  { studentId: 'std-002', tugas: 95, kuis: 92, pretest: 80, posttest: 96, ujian: 94, finalScore: 92.6, isPassed: true, notes: 'Penguasaan konsep dan analisis grafik prima.' },
-  { studentId: 'std-003', tugas: 78, kuis: 72, pretest: 60, posttest: 75, ujian: 74, finalScore: 73.1, isPassed: false, notes: 'Perlu bimbingan lanjutan pada orde reaksi Bab 4.' },
-  { studentId: 'std-004', tugas: 90, kuis: 88, pretest: 75, posttest: 92, ujian: 90, finalScore: 88.7, isPassed: true, notes: 'Mampu merancang diagram laju dengan baik.' },
-  { studentId: 'std-005', tugas: 72, kuis: 70, pretest: 55, posttest: 74, ujian: 70, finalScore: 69.8, isPassed: false, notes: 'Perlu remedial konsep teori tumbukan.' },
-  { studentId: 'std-006', tugas: 86, kuis: 84, pretest: 70, posttest: 88, ujian: 85, finalScore: 84.1, isPassed: true, notes: 'Pemahaman materi cukup stabil.' },
-  { studentId: 'std-007', tugas: 82, kuis: 80, pretest: 65, posttest: 85, ujian: 84, finalScore: 81.3, isPassed: true, notes: 'Baik dalam praktikum lab virtual.' },
-  { studentId: 'std-008', tugas: 92, kuis: 90, pretest: 78, posttest: 94, ujian: 92, finalScore: 90.6, isPassed: true, notes: 'Konsisten di atas KKM.' },
-  { studentId: 'std-009', tugas: 75, kuis: 70, pretest: 60, posttest: 78, ujian: 76, finalScore: 73.5, isPassed: false, notes: 'Memerlukan latihan soal grafik laju.' },
-  { studentId: 'std-010', tugas: 90, kuis: 94, pretest: 82, posttest: 95, ujian: 91, finalScore: 91.5, isPassed: true, notes: 'Kemampuan analisis matematis luar biasa.' },
-  { studentId: 'std-011', tugas: 80, kuis: 76, pretest: 65, posttest: 82, ujian: 80, finalScore: 78.5, isPassed: true, notes: 'Tuntas pada seluruh indikator laju reaksi.' },
-  { studentId: 'std-012', tugas: 85, kuis: 82, pretest: 72, posttest: 86, ujian: 88, finalScore: 84.9, isPassed: true, notes: 'Aktif bertanya dan diskusi.' },
-];
-
-// Data Awal Bank Soal Evaluasi (Cakupan Bab 1–4 & Pengayaan)
-const INITIAL_QUESTIONS: QuestionItem[] = [
-  {
-    id: 1,
-    order: 1,
-    topicRef: 'bab1',
-    topicName: 'Bab 1: Definisi Laju Reaksi',
-    difficulty: 'Sedang',
-    scoreWeight: 10,
-    isPublished: true,
-    question: 'Mengapa laju berkurangnya pereaksi A diberi tanda negatif dalam persamaan matematis v = -Δ[A]/Δt?',
-    options: [
-      { key: 'A', text: 'Karena nilai kelajuan reaksi selalu bernilai negatif di alam semesta.' },
-      { key: 'B', text: 'Untuk mengompensasi nilai perubahan Δ[A] yang bernilai negatif sehingga nilai laju reaksi tetap positif.' },
-      { key: 'C', text: 'Karena reaksi kimia berlangsung secara mundur ke arah reaktan.' },
-      { key: 'D', text: 'Tanda minus menunjukkan reaksi melepaskan energi panas eksoterm.' },
-      { key: 'E', text: 'Sebagai tanda bahwa konsentrasi reaktan bertambah secara bertahap seiring berjalannya waktu.' },
-    ],
-    correctKey: 'B',
-    explanation: 'Karena [A] akhir lebih kecil dari [A] awal, maka selisih Δ[A] bernilai negatif. Tanda minus di depan rumus memastikan nilai laju reaksi (v) yang dihasilkan selalu bernilai positif.',
-  },
-  {
-    id: 2,
-    order: 2,
-    topicRef: 'bab2',
-    topicName: 'Bab 2: Teori Tumbukan',
-    difficulty: 'Mudah',
-    scoreWeight: 10,
-    isPublished: true,
-    question: 'Dua syarat fundamental apakah yang wajib dipenuhi secara serentak agar suatu tumbukan partikel dapat menghasilkan reaksi kimia (tumbukan efektif)?',
-    options: [
-      { key: 'A', text: 'Jumlah partikel berjumlah genap dan wadah bertekanan mutlak 1 atm.' },
-      { key: 'B', text: 'Orientasi tumbukan yang tepat dan energi kinetik partikel sama atau melampaui energi aktivasi (E ≥ Ea).' },
-      { key: 'C', text: 'Warna larutan yang kontras dan suhu sistem harus di atas 100°C.' },
-      { key: 'D', text: 'Keberadaan medan magnet luar dan volume pelarut yang melimpah.' },
-      { key: 'E', text: 'Semua partikel harus berbentuk bola sempurna dan bergerak dengan kecepatan identik.' },
-    ],
-    correctKey: 'B',
-    explanation: 'Tumbukan efektif membutuhkan orientasi ruang yang sesuai agar ikatan baru dapat tersambung, serta energi kinetik minimum (Ea) untuk memutuskan ikatan kimia yang lama.',
-  },
-  {
-    id: 3,
-    order: 3,
-    topicRef: 'bab3',
-    topicName: 'Bab 3: Faktor Suhu',
-    difficulty: 'Sedang',
-    scoreWeight: 15,
-    isPublished: true,
-    question: 'Alasan ilmiah mendasar mengapa peningkatan suhu menaikkan laju reaksi secara signifikan adalah:',
-    options: [
-      { key: 'A', text: 'Menaikkan fraksi (persentase) partikel yang memiliki energi sama atau melampaui energi aktivasi (E ≥ Ea).' },
-      { key: 'B', text: 'Menurunkan nilai energi aktivasi reaksi menjadi nol.' },
-      { key: 'C', text: 'Mengubah reaksi eksoterm menjadi reaksi endoterm seketika.' },
-      { key: 'D', text: 'Mengurangi frekuensi tumbukan antar partikel reaktan.' },
-      { key: 'E', text: 'Membuat molekul reaktan terurai menjadi atom-atom bebas tanpa memerlukan energi.' },
-    ],
-    correctKey: 'A',
-    explanation: 'Peningkatan suhu meningkatkan energi kinetik rata-rata molekul. Sesuai kurva distribusi Boltzmann, fraksi partikel dengan energi E ≥ Ea bertambah secara eksponensial.',
-  },
-  {
-    id: 4,
-    order: 4,
-    topicRef: 'bab3',
-    topicName: 'Bab 3: Peran Katalis',
-    difficulty: 'Mudah',
-    scoreWeight: 15,
-    isPublished: true,
-    question: 'Pernyataan manakah yang BENAR mengenai mekanisme kerja katalis dalam mempercepat laju sistem reaksi kimia?',
-    options: [
-      { key: 'A', text: 'Katalis menambah jumlah kalor reaksi (ΔH) sehingga energi total sistem menjadi berlipat ganda.' },
-      { key: 'B', text: 'Katalis menyediakan rute mekanisme reaksi alternatif dengan energi aktivasi (Ea) yang lebih rendah.' },
-      { key: 'C', text: 'Katalis habis terkonsumsi dan menjadi produk sampingan di akhir reaksi.' },
-      { key: 'D', text: 'Katalis mengubah tetapan kesetimbangan ke arah pembentukan produk secara sepihak.' },
-      { key: 'E', text: 'Katalis hanya bekerja pada fasa gas dan tidak berfungsi pada fasa cair atau padat.' },
-    ],
-    correctKey: 'B',
-    explanation: 'Katalis mempermudah terbentuknya kompleks teraktivasi dengan energi aktivasi yang lebih rendah tanpa mengubah selisih entalpi (ΔH) reaktan dan produk.',
-  },
-  {
-    id: 5,
-    order: 5,
-    topicRef: 'bab4',
-    topicName: 'Bab 4: Orde Reaksi & Hukum Laju',
-    difficulty: 'Sukar',
-    scoreWeight: 20,
-    isPublished: true,
-    question: 'Jika suatu reaksi memiliki persamaan hukum laju v = k [X]², berapakah kelipatan laju reaksinya jika konsentrasi X diperbesar menjadi 3 kali semula?',
-    options: [
-      { key: 'A', text: 'Laju reaksi meningkat menjadi 3 kali semula.' },
-      { key: 'B', text: 'Laju reaksi meningkat menjadi 6 kali semula.' },
-      { key: 'C', text: 'Laju reaksi melonjak menjadi 9 kali semula (3² = 9).' },
-      { key: 'D', text: 'Laju reaksi tidak berubah karena orde 2 independen terhadap konsentrasi.' },
-      { key: 'E', text: 'Laju reaksi melambat sepertiga kali semula.' },
-    ],
-    correctKey: 'C',
-    explanation: 'Pada reaksi orde 2 (pangkat 2), jika konsentrasi dilipatgandakan sebesar n kali, laju reaksinya akan meningkat sebesar n² kali. Maka untuk 3 kali lipat, laju naik 3² = 9 kali lipat.',
-  },
-  {
-    id: 6,
-    order: 6,
-    topicRef: 'bab3',
-    topicName: 'Bab 3: Luas Permukaan Sentuh',
-    difficulty: 'Mudah',
-    scoreWeight: 10,
-    isPublished: true,
-    question: 'Serbuk kalsium karbonat (CaCO₃) bereaksi lebih cepat dengan HCl dibanding bongkahan CaCO₃ dengan massa yang sama karena:',
-    options: [
-      { key: 'A', text: 'Serbuk memiliki energi aktivasi yang lebih rendah.' },
-      { key: 'B', text: 'Serbuk memiliki luas permukaan bidang sentuh yang jauh lebih besar sehingga frekuensi tumbukan meningkat.' },
-      { key: 'C', text: 'Serbuk menghasilkan kalor reaksi yang lebih besar.' },
-      { key: 'D', text: 'Bongkahan CaCO₃ tidak larut dalam asam.' },
-      { key: 'E', text: 'Serbuk bertindak sebagai katalis homogen.' },
-    ],
-    correctKey: 'B',
-    explanation: 'Semakin halus ukuran partikel padatan, semakin luas bidang sentuh yang terpapar langsung terhadap partikel asam, sehingga peluang terjadinya tumbukan antar partikel meningkat drastis.',
-  },
-  {
-    id: 7,
-    order: 7,
-    topicRef: 'bab4',
-    topicName: 'Bab 4: Penentuan Orde dari Data Eksperimen',
-    difficulty: 'Sukar',
-    scoreWeight: 20,
-    isPublished: false,
-    question: 'Pada reaksi P + Q -> R, ketika [P] tetap dan [Q] dinaikkan 2 kali, laju tetap. Ketika [P] dinaikkan 2 kali dan [Q] tetap, laju naik 4 kali. Persamaan lajunya adalah:',
-    options: [
-      { key: 'A', text: 'v = k [P][Q]' },
-      { key: 'B', text: 'v = k [P]²' },
-      { key: 'C', text: 'v = k [Q]²' },
-      { key: 'D', text: 'v = k [P]²[Q]' },
-      { key: 'E', text: 'v = k [P][Q]²' },
-    ],
-    correctKey: 'B',
-    explanation: 'Karena perubahan [Q] tidak mengubah laju, maka orde terhadap Q adalah 0. Karena 2^m = 4, maka orde terhadap P adalah 2. Persamaan laju adalah v = k [P]² [Q]⁰ = k [P]².',
-  },
-];
-
-// Data Awal Submisi Hasil Evaluasi Siswa (Untuk Analisis Butir Soal & SPSS/Jamovi)
-const INITIAL_SUBMISSIONS: StudentSubmission[] = [
-  {
-    id: 'sub-001',
-    studentId: 'std-001',
-    studentName: 'Ahmad Faiz Pratama',
-    kelas: 'XI MIPA 1',
-    submittedAt: '2026-11-15 08:30',
-    answers: { 1: 'B', 2: 'B', 3: 'A', 4: 'B', 5: 'C', 6: 'B' },
-    score: 100,
-    correctCount: 6,
-    incorrectCount: 0,
-    totalQuestions: 6,
-    dichotomyScores: { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1 },
-    timeSpentSeconds: 420,
-  },
-  {
-    id: 'sub-002',
-    studentId: 'std-002',
-    studentName: 'Annisa Rahmawati Putri',
-    kelas: 'XI MIPA 1',
-    submittedAt: '2026-11-15 08:35',
-    answers: { 1: 'B', 2: 'B', 3: 'A', 4: 'B', 5: 'C', 6: 'B' },
-    score: 100,
-    correctCount: 6,
-    incorrectCount: 0,
-    totalQuestions: 6,
-    dichotomyScores: { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1 },
-    timeSpentSeconds: 380,
-  },
-  {
-    id: 'sub-003',
-    studentId: 'std-003',
-    studentName: 'Bagas Aditya Nugraha',
-    kelas: 'XI MIPA 1',
-    submittedAt: '2026-11-15 08:42',
-    answers: { 1: 'B', 2: 'B', 3: 'B', 4: 'B', 5: 'A', 6: 'B' },
-    score: 67,
-    correctCount: 4,
-    incorrectCount: 2,
-    totalQuestions: 6,
-    dichotomyScores: { 1: 1, 2: 1, 3: 0, 4: 1, 5: 0, 6: 1 },
-    timeSpentSeconds: 510,
-  },
-  {
-    id: 'sub-004',
-    studentId: 'std-004',
-    studentName: 'Clarissa Aurelia Dewani',
-    kelas: 'XI MIPA 1',
-    submittedAt: '2026-11-15 08:38',
-    answers: { 1: 'B', 2: 'B', 3: 'A', 4: 'B', 5: 'C', 6: 'B' },
-    score: 100,
-    correctCount: 6,
-    incorrectCount: 0,
-    totalQuestions: 6,
-    dichotomyScores: { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1 },
-    timeSpentSeconds: 440,
-  },
-  {
-    id: 'sub-005',
-    studentId: 'std-005',
-    studentName: 'Dimas Satria Wibowo',
-    kelas: 'XI MIPA 1',
-    submittedAt: '2026-11-15 08:50',
-    answers: { 1: 'A', 2: 'B', 3: 'A', 4: 'A', 5: 'B', 6: 'B' },
-    score: 50,
-    correctCount: 3,
-    incorrectCount: 3,
-    totalQuestions: 6,
-    dichotomyScores: { 1: 0, 2: 1, 3: 1, 4: 0, 5: 0, 6: 1 },
-    timeSpentSeconds: 600,
-  },
-  {
-    id: 'sub-006',
-    studentId: 'std-006',
-    studentName: 'Fadhilah Nurul Izzah',
-    kelas: 'XI MIPA 1',
-    submittedAt: '2026-11-15 08:44',
-    answers: { 1: 'B', 2: 'B', 3: 'A', 4: 'B', 5: 'B', 6: 'B' },
-    score: 83,
-    correctCount: 5,
-    incorrectCount: 1,
-    totalQuestions: 6,
-    dichotomyScores: { 1: 1, 2: 1, 3: 1, 4: 1, 5: 0, 6: 1 },
-    timeSpentSeconds: 480,
-  },
-  {
-    id: 'sub-007',
-    studentId: 'std-007',
-    studentName: 'Gibran Rakabuming Arya',
-    kelas: 'XI MIPA 2',
-    submittedAt: '2026-11-16 10:15',
-    answers: { 1: 'B', 2: 'B', 3: 'A', 4: 'B', 5: 'C', 6: 'B' },
-    score: 100,
-    correctCount: 6,
-    incorrectCount: 0,
-    totalQuestions: 6,
-    dichotomyScores: { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1 },
-    timeSpentSeconds: 410,
-  },
-  {
-    id: 'sub-008',
-    studentId: 'std-008',
-    studentName: 'Hana Safitri Maharani',
-    kelas: 'XI MIPA 2',
-    submittedAt: '2026-11-16 10:18',
-    answers: { 1: 'B', 2: 'B', 3: 'A', 4: 'B', 5: 'C', 6: 'B' },
-    score: 100,
-    correctCount: 6,
-    incorrectCount: 0,
-    totalQuestions: 6,
-    dichotomyScores: { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1 },
-    timeSpentSeconds: 395,
-  },
-  {
-    id: 'sub-009',
-    studentId: 'std-009',
-    studentName: 'Irfan Maulana Yusuf',
-    kelas: 'XI MIPA 2',
-    submittedAt: '2026-11-16 10:25',
-    answers: { 1: 'B', 2: 'A', 3: 'A', 4: 'B', 5: 'A', 6: 'B' },
-    score: 67,
-    correctCount: 4,
-    incorrectCount: 2,
-    totalQuestions: 6,
-    dichotomyScores: { 1: 1, 2: 0, 3: 1, 4: 1, 5: 0, 6: 1 },
-    timeSpentSeconds: 530,
-  },
-  {
-    id: 'sub-010',
-    studentId: 'std-010',
-    studentName: 'Keisha Amanda Salsabila',
-    kelas: 'XI MIPA 2',
-    submittedAt: '2026-11-16 10:20',
-    answers: { 1: 'B', 2: 'B', 3: 'A', 4: 'B', 5: 'C', 6: 'B' },
-    score: 100,
-    correctCount: 6,
-    incorrectCount: 0,
-    totalQuestions: 6,
-    dichotomyScores: { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1 },
-    timeSpentSeconds: 370,
-  },
-];
-
-// Data Awal Aktivitas Pembelajaran Guru
-const INITIAL_ACTIVITIES: TeacherActivity[] = [
-  {
-    id: 'act-001',
-    timestamp: '2026-11-16 10:30',
-    title: 'Evaluasi Bab 5 Dikirimkan',
-    description: 'Keisha Amanda Salsabila (XI MIPA 2) menyelesaikan evaluasi komprehensif dengan skor sempurna 100.',
-    type: 'eval',
-  },
-  {
-    id: 'act-002',
-    timestamp: '2026-11-16 09:15',
-    title: 'Pembaruan Bank Soal',
-    description: 'Guru mempublikasikan butir soal nomor 6 (Luas Permukaan Sentuh) ke halaman siswa.',
-    type: 'question',
-  },
-  {
-    id: 'act-003',
-    timestamp: '2026-11-15 14:00',
-    title: 'Sinkronisasi Nilai Harian',
-    description: 'Nilai tugas praktikum lab virtual kelas XI MIPA 1 berhasil disimpan ke sistem.',
-    type: 'grade',
-  },
-  {
-    id: 'act-004',
-    timestamp: '2026-11-14 11:20',
-    title: 'Pendaftaran Siswa Baru',
-    description: 'Data 12 peserta didik kelas XI MIPA 1 & 2 telah tersinkronisasi dalam database.',
-    type: 'student',
-  },
-];
-
-// LocalStorage Keys
+// Kunci penyimpanan v2 (bersih dari data dummy v1)
 const KEYS = {
-  STUDENTS: 'reaksilab_students_v1',
-  GRADES: 'reaksilab_grades_v1',
-  CONFIG: 'reaksilab_grading_config_v1',
-  QUESTIONS: 'reaksilab_questions_v1',
-  SUBMISSIONS: 'reaksilab_submissions_v1',
-  ACTIVITIES: 'reaksilab_teacher_activities_v1',
+  STUDENTS: 'reaksilab_students_v2',
+  GRADES: 'reaksilab_grades_v2',
+  CONFIG: 'reaksilab_grading_config_v2',
+  QUESTIONS: 'reaksilab_questions_v2',
+  SUBMISSIONS: 'reaksilab_submissions_v2',
+  ACTIVITIES: 'reaksilab_teacher_activities_v2',
+  PROGRESS: 'reaksilab_learning_progress_v2',
 };
 
-// Safe JSON Parse helper
+// Bersihkan sisa kunci dummy v1 agar tidak pernah muncul di Panel Guru
+const LEGACY_DUMMY_KEYS = [
+  'reaksilab_students_v1',
+  'reaksilab_grades_v1',
+  'reaksilab_questions_v1',
+  'reaksilab_submissions_v1',
+  'reaksilab_teacher_activities_v1',
+];
+
+try {
+  LEGACY_DUMMY_KEYS.forEach((k) => {
+    if (localStorage.getItem(k) !== null) {
+      localStorage.removeItem(k);
+    }
+  });
+} catch {
+  // ignore storage cleanup error
+}
+
 function safeGet<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -419,13 +107,47 @@ function safeSet<T>(key: string, value: T): void {
   }
 }
 
-/**
- * Service Utama TeacherStorageService
- */
+function emitDataUpdated(): void {
+  try {
+    window.dispatchEvent(new CustomEvent('reaksilab-data-updated'));
+  } catch {
+    // ignore
+  }
+}
+
+async function firestoreSet(collectionName: string, docId: string, data: unknown): Promise<void> {
+  if (!db) return;
+  try {
+    await setDoc(doc(db, collectionName, docId), data as Record<string, unknown>, { merge: true });
+  } catch (err) {
+    console.warn(`Firestore sync skipped (${collectionName}/${docId}):`, err);
+  }
+}
+
+async function firestoreDelete(collectionName: string, docId: string): Promise<void> {
+  if (!db) return;
+  try {
+    await deleteDoc(doc(db, collectionName, docId));
+  } catch (err) {
+    console.warn(`Firestore delete skipped (${collectionName}/${docId}):`, err);
+  }
+}
+
+function formatNow(): string {
+  return new Date().toLocaleString('sv-SE').slice(0, 16).replace('T', ' ');
+}
+
+function mergeByKey<T>(localItems: T[], remoteItems: T[], getKey: (item: T) => string): T[] {
+  const map = new Map<string, T>();
+  localItems.forEach((item) => map.set(getKey(item), item));
+  remoteItems.forEach((item) => map.set(getKey(item), item));
+  return Array.from(map.values());
+}
+
 export const teacherStorageService = {
   // ================= 1. SISWA (STUDENTS) =================
   getStudents(): StudentItem[] {
-    return safeGet<StudentItem[]>(KEYS.STUDENTS, INITIAL_STUDENTS);
+    return safeGet<StudentItem[]>(KEYS.STUDENTS, []);
   },
 
   saveStudent(student: StudentItem): StudentItem[] {
@@ -439,11 +161,13 @@ export const teacherStorageService = {
       updated = [student, ...students];
     }
     safeSet(KEYS.STUDENTS, updated);
+    void firestoreSet('students', student.id, student);
     this.addActivity(
       existingIndex >= 0 ? 'Pembaruan Data Siswa' : 'Penambahan Siswa Baru',
       `${student.name} (${student.kelas}) berhasil disimpan.`,
       'student'
     );
+    emitDataUpdated();
     return updated;
   },
 
@@ -452,14 +176,24 @@ export const teacherStorageService = {
     const target = students.find((s) => s.id === studentId);
     const updated = students.filter((s) => s.id !== studentId);
     safeSet(KEYS.STUDENTS, updated);
+    void firestoreDelete('students', studentId);
 
-    // Hapus juga nilai terkait
     const grades = this.getGrades().filter((g) => g.studentId !== studentId);
     safeSet(KEYS.GRADES, grades);
+    void firestoreDelete('grades', studentId);
+
+    const progressList = this.getAllProgress().filter((p) => p.uid !== studentId);
+    safeSet(KEYS.PROGRESS, progressList);
+    void firestoreDelete('student_progress', studentId);
 
     if (target) {
-      this.addActivity('Penghapusan Siswa', `Data peserta didik ${target.name} (${target.kelas}) telah dihapus.`, 'student');
+      this.addActivity(
+        'Penghapusan Siswa',
+        `Data peserta didik ${target.name} (${target.kelas}) telah dihapus.`,
+        'student'
+      );
     }
+    emitDataUpdated();
     return updated;
   },
 
@@ -468,19 +202,293 @@ export const teacherStorageService = {
     const map = new Map<string, StudentItem>();
     current.forEach((s) => map.set(s.id, s));
     newStudents.forEach((s) => {
-      // Gunakan ID atau NIS sebagai key
-      const key = s.id || `std-${s.nis || Math.random().toString(36).substr(2, 6)}`;
-      map.set(key, { ...s, id: key });
+      const key = s.id || `std-${s.nis || Math.random().toString(36).slice(2, 8)}`;
+      const item = { ...s, id: key };
+      map.set(key, item);
+      void firestoreSet('students', key, item);
     });
     const updated = Array.from(map.values());
     safeSet(KEYS.STUDENTS, updated);
-    this.addActivity('Impor Data Siswa', `Berhasil mengimpor ${newStudents.length} peserta didik ke dalam sistem.`, 'student');
+    this.addActivity(
+      'Impor Data Siswa',
+      `Berhasil mengimpor ${newStudents.length} peserta didik ke dalam sistem.`,
+      'student'
+    );
+    emitDataUpdated();
     return updated;
   },
 
-  // ================= 2. NILAI (GRADES) =================
+  /**
+   * Mendaftarkan/menyinkronkan akun siswa yang login ke daftar peserta didik & progres
+   */
+  syncLoggedInUser(user: UserProfile): void {
+    if (!user.isLoggedIn || user.role !== 'siswa') return;
+    const uid = user.uid || `usr-${user.email.toLowerCase()}`;
+    const kelas = user.kelas || 'XI MIPA 1';
+
+    const students = this.getStudents();
+    const existingIdx = students.findIndex(
+      (s) => s.id === uid || (s.email && user.email && s.email.toLowerCase() === user.email.toLowerCase())
+    );
+
+    const studentRecord: StudentItem =
+      existingIdx >= 0
+        ? {
+            ...students[existingIdx],
+            id: uid,
+            name: user.name || students[existingIdx].name,
+            email: user.email || students[existingIdx].email,
+            kelas: students[existingIdx].kelas || kelas,
+          }
+        : {
+            id: uid,
+            nis: '',
+            nisn: '',
+            name: user.name,
+            kelas,
+            email: user.email,
+            createdAt: new Date().toISOString(),
+          };
+
+    let updatedStudents: StudentItem[];
+    if (existingIdx >= 0) {
+      updatedStudents = [...students];
+      updatedStudents[existingIdx] = studentRecord;
+    } else {
+      updatedStudents = [studentRecord, ...students];
+      this.addActivity(
+        'Akun Siswa Terdaftar',
+        `${studentRecord.name} (${studentRecord.kelas}) masuk dan terhubung ke sistem.`,
+        'student'
+      );
+    }
+    safeSet(KEYS.STUDENTS, updatedStudents);
+    void firestoreSet('students', studentRecord.id, studentRecord);
+
+    // Pastikan entri progres belajar tersedia untuk akun ini
+    const allProgress = this.getAllProgress();
+    const progIdx = allProgress.findIndex((p) => p.uid === uid);
+    if (progIdx < 0) {
+      const initProgress: StudentLearningProgress = {
+        uid,
+        studentName: user.name,
+        email: user.email,
+        kelas: studentRecord.kelas,
+        visitedSections: [],
+        completedChapters: [],
+        progressPercent: 0,
+        formativeScores: {},
+        updatedAt: new Date().toISOString(),
+      };
+      safeSet(KEYS.PROGRESS, [initProgress, ...allProgress]);
+      void firestoreSet('student_progress', uid, initProgress);
+    }
+
+    emitDataUpdated();
+  },
+
+  // ================= 2. PROGRES PEMBELAJARAN & EVALUASI FORMATIF =================
+  getAllProgress(): StudentLearningProgress[] {
+    return safeGet<StudentLearningProgress[]>(KEYS.PROGRESS, []);
+  },
+
+  getStudentProgress(uid: string): StudentLearningProgress | null {
+    return this.getAllProgress().find((p) => p.uid === uid) || null;
+  },
+
+  recordSectionVisit(
+    user: UserProfile | null | undefined,
+    chapterKey: 'bab1' | 'bab2' | 'bab3' | 'bab4' | 'bab5',
+    sectionKey: string
+  ): void {
+    if (!user || !user.isLoggedIn || user.role !== 'siswa') return;
+    const uid = user.uid || `usr-${user.email.toLowerCase()}`;
+    const milestone = `${chapterKey}:${sectionKey}`;
+
+    const allProgress = this.getAllProgress();
+    const idx = allProgress.findIndex((p) => p.uid === uid);
+    const base: StudentLearningProgress =
+      idx >= 0
+        ? allProgress[idx]
+        : {
+            uid,
+            studentName: user.name,
+            email: user.email,
+            kelas: user.kelas || 'XI MIPA 1',
+            visitedSections: [],
+            completedChapters: [],
+            progressPercent: 0,
+            formativeScores: {},
+            updatedAt: new Date().toISOString(),
+          };
+
+    if (base.visitedSections.includes(milestone) && base.studentName === user.name) {
+      return;
+    }
+
+    const visitedSet = new Set([...base.visitedSections, milestone]);
+    const visitedSections = Array.from(visitedSet);
+    const progressPercent = Math.min(
+      100,
+      Math.round((visitedSections.length / TOTAL_LEARNING_MILESTONES) * 100)
+    );
+
+    const updatedProgress: StudentLearningProgress = {
+      ...base,
+      studentName: user.name,
+      email: user.email,
+      visitedSections,
+      progressPercent,
+      updatedAt: new Date().toISOString(),
+    };
+
+    const nextList =
+      idx >= 0
+        ? allProgress.map((p, i) => (i === idx ? updatedProgress : p))
+        : [updatedProgress, ...allProgress];
+
+    safeSet(KEYS.PROGRESS, nextList);
+    void firestoreSet('student_progress', uid, updatedProgress);
+    emitDataUpdated();
+  },
+
+  recordFormativeEvaluation(data: {
+    user: UserProfile | null | undefined;
+    chapter: 'bab1' | 'bab2' | 'bab3' | 'bab4';
+    chapterTitle: string;
+    score: number;
+    correctCount: number;
+    totalQuestions: number;
+    answers: Record<number, string>;
+    dichotomyScores: Record<number, number>;
+  }): void {
+    const { user, chapter, chapterTitle, score, correctCount, totalQuestions, answers, dichotomyScores } = data;
+    if (!user || !user.isLoggedIn) return;
+    const uid = user.uid || `usr-${user.email.toLowerCase()}`;
+    const kelas = user.kelas || 'XI MIPA 1';
+    const submittedAt = formatNow();
+
+    // Pastikan akun terdaftar di daftar siswa jika siswa
+    if (user.role === 'siswa') {
+      this.syncLoggedInUser(user);
+    }
+
+    // 1. Update progres belajar & nilai formatif bab terkait
+    const allProgress = this.getAllProgress();
+    const idx = allProgress.findIndex((p) => p.uid === uid);
+    const base: StudentLearningProgress =
+      idx >= 0
+        ? allProgress[idx]
+        : {
+            uid,
+            studentName: user.name,
+            email: user.email,
+            kelas,
+            visitedSections: [],
+            completedChapters: [],
+            progressPercent: 0,
+            formativeScores: {},
+            updatedAt: new Date().toISOString(),
+          };
+
+    const visitedSections = Array.from(new Set([...base.visitedSections, `${chapter}:sec-eval`]));
+    const completedChapters = Array.from(new Set([...base.completedChapters, chapter]));
+    const formativeScores = {
+      ...base.formativeScores,
+      [chapter]: {
+        score,
+        correctCount,
+        totalQuestions,
+        submittedAt,
+      },
+    };
+    const progressPercent = Math.min(
+      100,
+      Math.round((visitedSections.length / TOTAL_LEARNING_MILESTONES) * 100)
+    );
+
+    const updatedProgress: StudentLearningProgress = {
+      ...base,
+      studentName: user.name,
+      email: user.email,
+      visitedSections,
+      completedChapters,
+      progressPercent,
+      formativeScores,
+      updatedAt: new Date().toISOString(),
+    };
+
+    const nextProgress =
+      idx >= 0
+        ? allProgress.map((p, i) => (i === idx ? updatedProgress : p))
+        : [updatedProgress, ...allProgress];
+    safeSet(KEYS.PROGRESS, nextProgress);
+    void firestoreSet('student_progress', uid, updatedProgress);
+
+    // 2. Simpan riwayat submisi evaluasi formatif
+    const evalTypeMap: Record<'bab1' | 'bab2' | 'bab3' | 'bab4', StudentSubmission['evaluationType']> = {
+      bab1: 'formatif_bab1',
+      bab2: 'formatif_bab2',
+      bab3: 'formatif_bab3',
+      bab4: 'formatif_bab4',
+    };
+
+    const submission: StudentSubmission = {
+      id: `sub-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      studentId: uid,
+      studentName: user.name,
+      email: user.email,
+      kelas,
+      submittedAt,
+      evaluationType: evalTypeMap[chapter],
+      evaluationLabel: chapterTitle,
+      answers,
+      score,
+      correctCount,
+      incorrectCount: Math.max(0, totalQuestions - correctCount),
+      totalQuestions,
+      dichotomyScores,
+    };
+    const submissions = [submission, ...this.getSubmissions()];
+    safeSet(KEYS.SUBMISSIONS, submissions);
+    void firestoreSet('submissions', submission.id, submission);
+
+    // 3. Sinkronkan rata-rata skor formatif ke komponen `kuis` pada rekap nilai
+    const formativeValues = Object.values(formativeScores).map((r) => r.score);
+    const avgFormative =
+      formativeValues.length > 0
+        ? Math.round((formativeValues.reduce((a, b) => a + b, 0) / formativeValues.length) * 10) / 10
+        : score;
+
+    const grades = this.getGrades();
+    const existingGrade = grades.find((g) => g.studentId === uid) || {
+      studentId: uid,
+      tugas: 0,
+      kuis: 0,
+      pretest: 0,
+      posttest: 0,
+      ujian: 0,
+      finalScore: 0,
+      isPassed: false,
+      notes: '',
+    };
+    this.saveGrade({
+      ...existingGrade,
+      kuis: avgFormative,
+      notes: `${chapterTitle}: ${score}/100 (${correctCount}/${totalQuestions} benar)`,
+    });
+
+    this.addActivity(
+      `${chapterTitle} Dikirimkan`,
+      `${user.name} (${kelas}) menyelesaikan ${chapterTitle} dengan skor ${score}/100.`,
+      'eval'
+    );
+    emitDataUpdated();
+  },
+
+  // ================= 3. NILAI (GRADES) =================
   getGrades(): StudentGrade[] {
-    return safeGet<StudentGrade[]>(KEYS.GRADES, INITIAL_GRADES);
+    return safeGet<StudentGrade[]>(KEYS.GRADES, []);
   },
 
   getGradingConfig(): GradingWeightConfig {
@@ -489,18 +497,21 @@ export const teacherStorageService = {
 
   saveGradingConfig(config: GradingWeightConfig): GradingWeightConfig {
     safeSet(KEYS.CONFIG, config);
-    // Recalculate all grades based on new weights and KKM
+    void firestoreSet('grading_config', 'default', config);
     const grades = this.getGrades();
     const recalculated = grades.map((g) => {
       const { finalScore, isPassed } = calculateFinalScore(g, config);
-      return { ...g, finalScore, isPassed };
+      const updatedGrade = { ...g, finalScore, isPassed };
+      void firestoreSet('grades', g.studentId, updatedGrade);
+      return updatedGrade;
     });
     safeSet(KEYS.GRADES, recalculated);
     this.addActivity(
       'Pembaruan Bobot & KKM',
-      `Bobot nilai dan batas KKM (${config.kkm}) diperbarui. Seluruh nilai akhir peserta didik dihitung ulang secara otomatis.`,
+      `Bobot nilai dan batas KKM (${config.kkm}) diperbarui. Seluruh nilai akhir dihitung ulang otomatis.`,
       'grade'
     );
+    emitDataUpdated();
     return config;
   },
 
@@ -524,6 +535,7 @@ export const teacherStorageService = {
       updated = [...grades, completedGrade];
     }
     safeSet(KEYS.GRADES, updated);
+    void firestoreSet('grades', completedGrade.studentId, completedGrade);
 
     const student = this.getStudents().find((s) => s.id === grade.studentId);
     this.addActivity(
@@ -531,6 +543,7 @@ export const teacherStorageService = {
       `Nilai untuk ${student?.name || grade.studentId} diperbarui: Nilai Akhir ${finalScore} (${isPassed ? 'TUNTAS' : 'BELUM TUNTAS'}).`,
       'grade'
     );
+    emitDataUpdated();
     return updated;
   },
 
@@ -540,44 +553,54 @@ export const teacherStorageService = {
     this.getGrades().forEach((g) => map.set(g.studentId, g));
     newGrades.forEach((g) => {
       const { finalScore, isPassed } = calculateFinalScore(g, config);
-      map.set(g.studentId, { ...g, finalScore, isPassed, updatedAt: new Date().toISOString() });
+      const item = { ...g, finalScore, isPassed, updatedAt: new Date().toISOString() };
+      map.set(g.studentId, item);
+      void firestoreSet('grades', g.studentId, item);
     });
     const updated = Array.from(map.values());
     safeSet(KEYS.GRADES, updated);
-    this.addActivity('Penyimpanan Nilai Massal', `Berhasil memperbarui nilai untuk ${newGrades.length} peserta didik.`, 'grade');
+    this.addActivity(
+      'Penyimpanan Nilai Massal',
+      `Berhasil memperbarui nilai untuk ${newGrades.length} peserta didik.`,
+      'grade'
+    );
+    emitDataUpdated();
     return updated;
   },
 
-  // ================= 3. SOAL EVALUASI (QUESTIONS) =================
+  // ================= 4. SOAL EVALUASI (QUESTIONS) =================
   getQuestions(): QuestionItem[] {
-    return safeGet<QuestionItem[]>(KEYS.QUESTIONS, INITIAL_QUESTIONS);
+    return safeGet<QuestionItem[]>(KEYS.QUESTIONS, []);
   },
 
   getPublishedQuestions(): QuestionItem[] {
-    const all = this.getQuestions();
-    return all.filter((q) => q.isPublished).sort((a, b) => a.order - b.order);
+    return this.getQuestions()
+      .filter((q) => q.isPublished)
+      .sort((a, b) => a.order - b.order);
   },
 
   saveQuestion(question: QuestionItem): QuestionItem[] {
     const questions = this.getQuestions();
     const existingIndex = questions.findIndex((q) => q.id === question.id);
     let updated: QuestionItem[];
+    let savedItem = question;
     if (existingIndex >= 0) {
       updated = [...questions];
       updated[existingIndex] = question;
     } else {
       const maxId = questions.reduce((max, q) => Math.max(max, q.id), 0);
-      const newQuestion = { ...question, id: maxId + 1 };
-      updated = [...questions, newQuestion];
+      savedItem = { ...question, id: maxId + 1 };
+      updated = [...questions, savedItem];
     }
-    // Urutkan berdasarkan urutan (order)
     updated.sort((a, b) => a.order - b.order);
     safeSet(KEYS.QUESTIONS, updated);
+    void firestoreSet('questions', String(savedItem.id), savedItem);
     this.addActivity(
       existingIndex >= 0 ? 'Pembaruan Butir Soal' : 'Penambahan Soal Baru',
-      `Soal #${question.id} (${question.topicName}) ${question.isPublished ? 'dipublikasikan ke siswa' : 'disimpan sebagai draft'}.`,
+      `Soal #${savedItem.id} (${savedItem.topicName}) ${savedItem.isPublished ? 'dipublikasikan' : 'disimpan sebagai draft'}.`,
       'question'
     );
+    emitDataUpdated();
     return updated;
   },
 
@@ -585,43 +608,48 @@ export const teacherStorageService = {
     const questions = this.getQuestions();
     const updated = questions.filter((q) => q.id !== questionId);
     safeSet(KEYS.QUESTIONS, updated);
-    this.addActivity('Penghapusan Soal', `Butir soal #${questionId} berhasil dihapus dari bank evaluasi.`, 'question');
+    void firestoreDelete('questions', String(questionId));
+    this.addActivity('Penghapusan Soal', `Butir soal #${questionId} berhasil dihapus dari bank soal.`, 'question');
+    emitDataUpdated();
     return updated;
   },
 
   togglePublishQuestion(questionId: number): QuestionItem[] {
     const questions = this.getQuestions();
-    const updated = questions.map((q) => {
-      if (q.id === questionId) {
-        return { ...q, isPublished: !q.isPublished };
-      }
-      return q;
-    });
+    const updated = questions.map((q) => (q.id === questionId ? { ...q, isPublished: !q.isPublished } : q));
     safeSet(KEYS.QUESTIONS, updated);
     const target = updated.find((q) => q.id === questionId);
     if (target) {
+      void firestoreSet('questions', String(target.id), target);
       this.addActivity(
         'Perubahan Status Soal',
-        `Soal #${questionId} sekarang berstatus: ${target.isPublished ? 'PUBLIK (Aktif di Halaman Siswa)' : 'DRAFT (Tersembunyi)'}.`,
+        `Soal #${questionId} berstatus: ${target.isPublished ? 'PUBLIK' : 'DRAFT'}.`,
         'question'
       );
     }
+    emitDataUpdated();
     return updated;
   },
 
-  // ================= 4. HASIL SUBMISI EVALUASI (EVALUATION SUBMISSIONS) =================
+  // ================= 5. HASIL SUBMISI EVALUASI AKHIR (BAB 5) =================
   getSubmissions(): StudentSubmission[] {
-    return safeGet<StudentSubmission[]>(KEYS.SUBMISSIONS, INITIAL_SUBMISSIONS);
+    return safeGet<StudentSubmission[]>(KEYS.SUBMISSIONS, []);
   },
 
   recordSubmission(data: {
+    user?: UserProfile | null;
     studentId?: string;
     studentName: string;
+    email?: string;
     kelas: string;
     answers: Record<number, string>;
     publishedQuestions: QuestionItem[];
     timeSpentSeconds?: number;
   }): StudentSubmission {
+    if (data.user && data.user.isLoggedIn && data.user.role === 'siswa') {
+      this.syncLoggedInUser(data.user);
+    }
+
     let correctCount = 0;
     const dichotomyScores: Record<number, number> = {};
 
@@ -634,13 +662,18 @@ export const teacherStorageService = {
     const totalQuestions = data.publishedQuestions.length;
     const score = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
     const incorrectCount = totalQuestions - correctCount;
+    const uid = data.user?.uid || data.studentId || `usr-${(data.email || data.studentName).toLowerCase()}`;
+    const submittedAt = formatNow();
 
     const newSubmission: StudentSubmission = {
-      id: `sub-${Date.now().toString(36)}`,
-      studentId: data.studentId || `std-gen-${Math.random().toString(36).substr(2, 5)}`,
+      id: `sub-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      studentId: uid,
       studentName: data.studentName,
+      email: data.email || data.user?.email,
       kelas: data.kelas,
-      submittedAt: new Date().toLocaleString('sv-SE').slice(0, 16).replace('T', ' '),
+      submittedAt,
+      evaluationType: 'evaluasi_akhir_bab5',
+      evaluationLabel: 'Evaluasi Pembelajaran (Bab 5)',
       answers: data.answers,
       score,
       correctCount,
@@ -650,58 +683,185 @@ export const teacherStorageService = {
       timeSpentSeconds: data.timeSpentSeconds,
     };
 
-    const currentSubmissions = this.getSubmissions();
-    const updated = [newSubmission, ...currentSubmissions];
+    const updated = [newSubmission, ...this.getSubmissions()];
     safeSet(KEYS.SUBMISSIONS, updated);
+    void firestoreSet('submissions', newSubmission.id, newSubmission);
 
-    // Sinkronkan ke nilai kuis/posttest siswa jika studentId cocok
-    if (data.studentId) {
-      const grades = this.getGrades();
-      const existingGrade = grades.find((g) => g.studentId === data.studentId);
-      if (existingGrade) {
-        this.saveGrade({
-          ...existingGrade,
-          posttest: score,
-          notes: `Posttest Bab 5: ${score}/100 (${correctCount}/${totalQuestions} benar)`,
-        });
-      }
-    }
+    // Update progres penyelesaian Bab 5
+    const allProgress = this.getAllProgress();
+    const pIdx = allProgress.findIndex((p) => p.uid === uid);
+    const baseProg: StudentLearningProgress =
+      pIdx >= 0
+        ? allProgress[pIdx]
+        : {
+            uid,
+            studentName: data.studentName,
+            email: data.email || data.user?.email || '',
+            kelas: data.kelas,
+            visitedSections: [],
+            completedChapters: [],
+            progressPercent: 0,
+            formativeScores: {},
+            updatedAt: new Date().toISOString(),
+          };
+    const visitedSections = Array.from(new Set([...baseProg.visitedSections, 'bab5:bab5-eval']));
+    const completedChapters = Array.from(new Set([...baseProg.completedChapters, 'bab5']));
+    const updatedProg: StudentLearningProgress = {
+      ...baseProg,
+      studentName: data.studentName,
+      email: data.email || data.user?.email || baseProg.email,
+      visitedSections,
+      completedChapters,
+      progressPercent: Math.min(
+        100,
+        Math.round((visitedSections.length / TOTAL_LEARNING_MILESTONES) * 100)
+      ),
+      finalEvalScore: {
+        score,
+        correctCount,
+        totalQuestions,
+        submittedAt,
+      },
+      updatedAt: new Date().toISOString(),
+    };
+    const nextProgress =
+      pIdx >= 0
+        ? allProgress.map((p, i) => (i === pIdx ? updatedProg : p))
+        : [updatedProg, ...allProgress];
+    safeSet(KEYS.PROGRESS, nextProgress);
+    void firestoreSet('student_progress', uid, updatedProg);
+
+    // Sinkronkan ke rekap nilai (komponen posttest & ujian jika masih 0)
+    const grades = this.getGrades();
+    const existingGrade = grades.find((g) => g.studentId === uid) || {
+      studentId: uid,
+      tugas: 0,
+      kuis: 0,
+      pretest: 0,
+      posttest: 0,
+      ujian: 0,
+      finalScore: 0,
+      isPassed: false,
+      notes: '',
+    };
+    this.saveGrade({
+      ...existingGrade,
+      posttest: score,
+      ujian: existingGrade.ujian > 0 ? existingGrade.ujian : score,
+      notes: `Evaluasi Bab 5: ${score}/100 (${correctCount}/${totalQuestions} benar)`,
+    });
 
     this.addActivity(
-      'Submisi Evaluasi Baru',
-      `${data.studentName} (${data.kelas}) mengumpulkan evaluasi Bab 5 dengan skor ${score}/100.`,
+      'Evaluasi Bab 5 Dikirimkan',
+      `${data.studentName} (${data.kelas}) mengumpulkan Evaluasi Pembelajaran Bab 5 dengan skor ${score}/100.`,
       'eval'
     );
 
+    emitDataUpdated();
     return newSubmission;
   },
 
-  // ================= 5. AKTIVITAS GURU (TEACHER ACTIVITIES) =================
+  // ================= 6. AKTIVITAS GURU (TEACHER ACTIVITIES) =================
   getActivities(): TeacherActivity[] {
-    return safeGet<TeacherActivity[]>(KEYS.ACTIVITIES, INITIAL_ACTIVITIES);
+    return safeGet<TeacherActivity[]>(KEYS.ACTIVITIES, []);
   },
 
   addActivity(title: string, description: string, type: TeacherActivity['type']): TeacherActivity {
     const newAct: TeacherActivity = {
-      id: `act-${Date.now()}`,
-      timestamp: new Date().toLocaleString('sv-SE').slice(0, 16).replace('T', ' '),
+      id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      timestamp: formatNow(),
       title,
       description,
       type,
     };
     const current = this.getActivities();
-    const updated = [newAct, ...current.slice(0, 49)]; // Batasi 50 riwayat aktivitas
+    const updated = [newAct, ...current.slice(0, 49)];
     safeSet(KEYS.ACTIVITIES, updated);
+    void firestoreSet('activities', newAct.id, newAct);
     return newAct;
   },
 
-  // ================= 6. RESET DATA KE DEFAULT =================
-  resetToDefault(): void {
-    safeSet(KEYS.STUDENTS, INITIAL_STUDENTS);
-    safeSet(KEYS.GRADES, INITIAL_GRADES);
+  // ================= 7. SINKRONISASI CLOUD FIRESTORE =================
+  async syncAllFromFirestore(): Promise<void> {
+    if (!db) return;
+    try {
+      const [
+        studentsSnap,
+        gradesSnap,
+        progressSnap,
+        submissionsSnap,
+        questionsSnap,
+        activitiesSnap,
+        configSnap,
+      ] = await Promise.all([
+        getDocs(collection(db, 'students')),
+        getDocs(collection(db, 'grades')),
+        getDocs(collection(db, 'student_progress')),
+        getDocs(collection(db, 'submissions')),
+        getDocs(collection(db, 'questions')),
+        getDocs(collection(db, 'activities')),
+        getDocs(collection(db, 'grading_config')),
+      ]);
+
+      const remoteStudents = studentsSnap.docs.map((d) => d.data() as StudentItem);
+      const remoteGrades = gradesSnap.docs.map((d) => d.data() as StudentGrade);
+      const remoteProgress = progressSnap.docs.map((d) => d.data() as StudentLearningProgress);
+      const remoteSubmissions = submissionsSnap.docs.map((d) => d.data() as StudentSubmission);
+      const remoteQuestions = questionsSnap.docs.map((d) => d.data() as QuestionItem);
+      const remoteActivities = activitiesSnap.docs.map((d) => d.data() as TeacherActivity);
+
+      if (remoteStudents.length > 0) {
+        safeSet(
+          KEYS.STUDENTS,
+          mergeByKey(this.getStudents(), remoteStudents, (s) => s.id)
+        );
+      }
+      if (remoteGrades.length > 0) {
+        safeSet(
+          KEYS.GRADES,
+          mergeByKey(this.getGrades(), remoteGrades, (g) => g.studentId)
+        );
+      }
+      if (remoteProgress.length > 0) {
+        safeSet(
+          KEYS.PROGRESS,
+          mergeByKey(this.getAllProgress(), remoteProgress, (p) => p.uid)
+        );
+      }
+      if (remoteSubmissions.length > 0) {
+        const mergedSubs = mergeByKey(this.getSubmissions(), remoteSubmissions, (s) => s.id);
+        mergedSubs.sort((a, b) => (b.submittedAt || '').localeCompare(a.submittedAt || ''));
+        safeSet(KEYS.SUBMISSIONS, mergedSubs);
+      }
+      if (remoteQuestions.length > 0) {
+        const mergedQ = mergeByKey(this.getQuestions(), remoteQuestions, (q) => String(q.id));
+        mergedQ.sort((a, b) => a.order - b.order);
+        safeSet(KEYS.QUESTIONS, mergedQ);
+      }
+      if (remoteActivities.length > 0) {
+        const mergedAct = mergeByKey(this.getActivities(), remoteActivities, (a) => a.id);
+        mergedAct.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+        safeSet(KEYS.ACTIVITIES, mergedAct.slice(0, 50));
+      }
+      const cfgDoc = configSnap.docs.find((d) => d.id === 'default');
+      if (cfgDoc) {
+        safeSet(KEYS.CONFIG, cfgDoc.data() as GradingWeightConfig);
+      }
+      emitDataUpdated();
+    } catch (err) {
+      console.warn('Sinkronisasi Firestore Panel Guru tidak tersedia (menggunakan cache lokal):', err);
+    }
+  },
+
+  // ================= 8. KOSONGKAN SEMUA DATA LOKAL (CLEAR) =================
+  clearAllLocalData(): void {
+    safeSet(KEYS.STUDENTS, []);
+    safeSet(KEYS.GRADES, []);
     safeSet(KEYS.CONFIG, DEFAULT_GRADING_CONFIG);
-    safeSet(KEYS.QUESTIONS, INITIAL_QUESTIONS);
-    safeSet(KEYS.SUBMISSIONS, INITIAL_SUBMISSIONS);
-    safeSet(KEYS.ACTIVITIES, INITIAL_ACTIVITIES);
+    safeSet(KEYS.QUESTIONS, []);
+    safeSet(KEYS.SUBMISSIONS, []);
+    safeSet(KEYS.ACTIVITIES, []);
+    safeSet(KEYS.PROGRESS, []);
+    emitDataUpdated();
   },
 };

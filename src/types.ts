@@ -7,16 +7,37 @@
 // Tipe tampilan halaman (Auth/Login Gerbang Awal, Beranda, Peta 5 Modul, Lab Virtual, 5 Bab Pembelajaran, dan Panel Guru)
 export type ViewMode = 'auth' | 'home' | 'roadmap' | 'virtuallab' | 'bab1' | 'bab2' | 'bab3' | 'bab4' | 'bab5' | 'teacherdashboard';
 
-// Tipe profil pengguna (Siswa, Guru, atau Mode Tamu)
+// Tipe profil pengguna (Siswa atau Guru terdaftar)
 export interface UserProfile {
   uid?: string;
   name: string;
   email: string;
-  role: 'siswa' | 'guru' | 'tamu';
+  role: 'siswa' | 'guru';
+  kelas?: string;
   avatar?: string;
   photoURL?: string;
   isLoggedIn: boolean;
-  loginMethod?: 'google' | 'email' | 'guest';
+  loginMethod?: 'google' | 'email';
+}
+
+export interface FormativeScoreRecord {
+  score: number;
+  correctCount: number;
+  totalQuestions: number;
+  submittedAt: string;
+}
+
+export interface StudentLearningProgress {
+  uid: string;
+  studentName: string;
+  email: string;
+  kelas: string;
+  visitedSections: string[];
+  completedChapters: string[];
+  progressPercent: number;
+  formativeScores: Partial<Record<'bab1' | 'bab2' | 'bab3' | 'bab4', FormativeScoreRecord>>;
+  finalEvalScore?: FormativeScoreRecord;
+  updatedAt: string;
 }
 
 // Tipe data untuk sub-bagian belajar di dalam Modul
@@ -116,8 +137,11 @@ export interface StudentSubmission {
   id: string;
   studentId: string;
   studentName: string;
+  email?: string;
   kelas: string;
   submittedAt: string;
+  evaluationType?: 'formatif_bab1' | 'formatif_bab2' | 'formatif_bab3' | 'formatif_bab4' | 'evaluasi_akhir_bab5';
+  evaluationLabel?: string;
   answers: Record<number, string>; // { [questionId]: 'A' | 'B' | 'C' ... }
   score: number; // Skala 0 - 100
   correctCount: number;
