@@ -92,12 +92,148 @@ function getBackendHmacSecret() {
   return sha256Hex(`reaksilab-hmac:${getExpectedTeacherHashHex()}:${projectId}`);
 }
 
+function getFirebaseProjectId() {
+  return (
+    readServerEnvVar('FIREBASE_PROJECT_ID') ||
+    readServerEnvVar('VITE_FIREBASE_PROJECT_ID') ||
+    FALLBACK_FIREBASE_PROJECT_ID
+  );
+}
+
 function getFirebaseApiKey() {
   return (
     readServerEnvVar('FIREBASE_API_KEY') ||
     readServerEnvVar('VITE_FIREBASE_API_KEY') ||
     FALLBACK_FIREBASE_API_KEY
   );
+}
+
+function getServiceAccountCredentials() {
+  const rawJson = readServerEnvVar('FIREBASE_SERVICE_ACCOUNT_JSON');
+  if (rawJson) {
+    try {
+      const parsed = JSON.parse(rawJson);
+      if (parsed?.client_email && parsed?.private_key) {
+        return {
+          clientEmail: String(parsed.client_email),
+          privateKey: String(parsed.private_key).replace(/\\n/g, '\n'),
+          projectId: String(parsed.project_id || getFirebaseProjectId()),
+        };
+      }
+    } catch {
+      // Abaikan JSON tidak valid
+    }
+  }
+
+  const clientEmail = readServerEnvVar('FIREBASE_CLIENT_EMAIL');
+  const privateKey = readServerEnvVar('FIREBASE_PRIVATE_KEY').replace(/\\n/g, '\n');
+  if (clientEmail && privateKey) {
+    return {
+      clientEmail,
+      privateKey,
+      projectId: getFirebaseProjectId(),
+    };
+  }
+  return null;
+}
+
+async function getGoogleServiceAccessToken(creds) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' }), 'utf8').toString('base64url');
+  const claimSet = Buffer.from(
+    JSON.stringify({
+      iss: creds.clientEmail,
+      scope: [
+        'https://www.googleapis.com/auth/identitytoolkit',
+        'https://www.googleapis.com/auth/datastore',
+      ].join(' '),
+      aud: 'https://oauth2.googleapis.com/token',
+      iat: nowSec,
+      exp: nowSec + 3600,
+    }),
+    'utf8'
+  ).toString('base64url');
+
+  const unsignedJwt = `${header}.${claimSet}`;
+  const signer = crypto.createSign('RSA-SHA256');
+  signer.update(unsignedJwt);
+  const signature = signer.sign(creds.privateKey, 'base64url');
+  const assertion = `${unsignedJwt}.${signature}`;
+
+  const resp = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion,
+    }).toString(),
+  });
+  if (!resp.ok) {
+    throw new Error(`OAuth token exchange gagal (${resp.status})`);
+  }
+  const data = await resp.json();
+  return String(data.access_token || '');
+}
+
+async function grantFirebaseTeacherAuthority(uid, email) {
+  const creds = getServiceAccountCredentials();
+  if (!creds) {
+    return { granted: false, reason: 'service_account_not_configured' };
+  }
+
+  try {
+    const accessToken = await getGoogleServiceAccessToken(creds);
+    if (!accessToken) {
+      return { granted: false, reason: 'empty_access_token' };
+    }
+
+    // 1. Set Custom Claim { role: 'guru' } pada Firebase Auth
+    const claimResp = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(creds.projectId)}/accounts:update`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          localId: uid,
+          customAttributes: JSON.stringify({ role: 'guru' }),
+        }),
+      }
+    );
+
+    // 2. Upsert dokumen terlindungi `teachers/{uid}` di Cloud Firestore
+    const firestoreResp = await fetch(
+      `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        creds.projectId
+      )}/databases/(default)/documents/teachers/${encodeURIComponent(uid)}`,
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          fields: {
+            uid: { stringValue: uid },
+            email: { stringValue: email || '' },
+            role: { stringValue: 'guru' },
+            verifiedAt: { stringValue: new Date().toISOString() },
+          },
+        }),
+      }
+    );
+
+    return {
+      granted: claimResp.ok || firestoreResp.ok,
+      claimOk: claimResp.ok,
+      firestoreOk: firestoreResp.ok,
+    };
+  } catch (err) {
+    console.warn('Pemberian otoritas Firebase Guru gagal:', err);
+    return { granted: false, reason: 'grant_error' };
+  }
 }
 
 function signPayload(payloadObj) {
@@ -462,6 +598,8 @@ export async function handleVerifyTeacherRequest(req, res) {
   attemptStore.delete(ipKey);
   const clearRlCookie = buildCookieHeader(RATE_LIMIT_COOKIE, '', 0, req);
 
+  const teacherGrant = await grantFirebaseTeacherAuthority(tokenCheck.uid, tokenCheck.email);
+
   const issuedAt = now;
   const expiresAt = now + SESSION_TTL_MS;
   const sessionToken = signPayload({
@@ -481,6 +619,7 @@ export async function handleVerifyTeacherRequest(req, res) {
       email: tokenCheck.email,
       sessionToken,
       expiresAt,
+      teacherClaimGranted: Boolean(teacherGrant.granted),
       message: 'Verifikasi sandi guru berhasil.',
     },
     clearRlCookie

@@ -547,6 +547,7 @@ export const Chapter3: React.FC<Chapter3Props> = ({
                         correctCount: quizCorrectCount,
                         totalQuestions: shuffledQuiz.length,
                         answers: mappedAnswers,
+                        canonicalAnswers: quizAnswers,
                         dichotomyScores,
                       });
                       setTimeout(() => {

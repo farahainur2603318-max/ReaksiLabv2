@@ -2,39 +2,212 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Aturan aman: mewajibkan akun terautentikasi Firebase Auth (`request.auth != null`)
-    // agar seluruh data identitas, progres, dan evaluasi tersinkron lintas localhost, Vercel, dan Cloudflare.
+    // ================= FUNGSI BANTUAN KEAMANAN =================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Aman saat custom claim `role` belum ada di token (memakai .get('role', '')).
+    // Otorisasi Guru TIDAK PERNAH mengandalkan localStorage atau field yang bisa ditulis siswa.
+    function isTeacher() {
+      return isSignedIn() && (
+        request.auth.token.get('role', '') == 'guru' ||
+        exists(/databases/$(database)/documents/teachers/$(request.auth.uid))
+      );
+    }
+
+    function isValidScore(val) {
+      return val is number && val >= 0 && val <= 100;
+    }
+
+    function isValidClass(val) {
+      return val in ['', 'XI MIPA 1', 'XI MIPA 2', 'XI MIPA 3', 'XI MIPA 4'];
+    }
+
+    // ================= 1. DAFTAR GURU TERVERIFIKASI =================
+    // Hanya boleh ditulis melalui Firebase Console atau Backend Service Account (Admin SDK / REST).
+    match /teachers/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
+    // ================= 2. PROFIL PENGGUNA (users/{uid}) =================
+    // Siswa hanya bisa membaca & menulis profil miliknya dengan whitelist field ketat.
     match /users/{userId} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null && request.auth.uid == userId;
+      allow read: if isOwner(userId) || isTeacher();
+
+      allow create: if isOwner(userId)
+        && request.resource.data.keys().hasOnly([
+          'uid', 'name', 'email', 'kelas', 'identityCompleted',
+          'loginMethod', 'lastSessionMode', 'lastLoginAt', 'updatedAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.get('name', '') is string
+        && request.resource.data.get('name', '').size() >= 1
+        && request.resource.data.get('name', '').size() <= 100
+        && request.resource.data.get('email', '') is string
+        && isValidClass(request.resource.data.get('kelas', ''))
+        && request.resource.data.get('identityCompleted', false) is bool
+        && (request.resource.data.get('lastSessionMode', 'siswa') == 'siswa' || isTeacher());
+
+      allow update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly([
+          'uid', 'name', 'email', 'kelas', 'identityCompleted',
+          'loginMethod', 'lastSessionMode', 'lastLoginAt', 'updatedAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.get('name', '') is string
+        && request.resource.data.get('name', '').size() >= 1
+        && request.resource.data.get('name', '').size() <= 100
+        && request.resource.data.get('email', '') is string
+        && isValidClass(request.resource.data.get('kelas', ''))
+        && request.resource.data.get('identityCompleted', false) is bool
+        && (request.resource.data.get('lastSessionMode', 'siswa') == 'siswa' || isTeacher())
+        && !(resource.data.get('identityCompleted', false) == true
+          && request.resource.data.get('identityCompleted', false) == false);
+
+      allow delete: if false;
     }
 
+    // ================= 3. DATA PESERTA DIDIK (students/{studentId}) =================
     match /students/{studentId} {
-      allow read, write: if request.auth != null;
+      allow read: if isOwner(studentId) || isTeacher();
+
+      allow create: if isTeacher() || (
+        isOwner(studentId)
+        && request.resource.data.keys().hasOnly([
+          'id', 'nis', 'nisn', 'name', 'kelas',
+          'identityCompleted', 'gender', 'email', 'phone', 'createdAt'
+        ])
+        && request.resource.data.id == studentId
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 100
+        && isValidClass(request.resource.data.get('kelas', ''))
+        && request.resource.data.get('nis', '') == ''
+        && request.resource.data.get('nisn', '') == ''
+      );
+
+      allow update: if isTeacher() || (
+        isOwner(studentId)
+        && request.resource.data.keys().hasOnly([
+          'id', 'nis', 'nisn', 'name', 'kelas',
+          'identityCompleted', 'gender', 'email', 'phone', 'createdAt'
+        ])
+        && request.resource.data.id == studentId
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 100
+        && isValidClass(request.resource.data.get('kelas', ''))
+        && request.resource.data.get('nis', '') == resource.data.get('nis', '')
+        && request.resource.data.get('nisn', '') == resource.data.get('nisn', '')
+      );
+
+      allow delete: if isTeacher();
     }
 
+    // ================= 4. PROGRES BELAJAR SISWA (student_progress/{uid}) =================
+    // Siswa hanya bisa memperbarui progres kunjungan materi; field skor/kelulusan/pembukaan bab
+    // (`formativeScores`, `finalEvalScore`, `completedChapters`, `unlockedChapters`) hanya ditulis Backend/Guru.
     match /student_progress/{uid} {
-      allow read, write: if request.auth != null;
+      allow read: if isOwner(uid) || isTeacher();
+
+      allow create: if isTeacher() || (
+        isOwner(uid)
+        && request.resource.data.keys().hasOnly([
+          'uid', 'studentName', 'email', 'kelas', 'visitedSections',
+          'completedChapters', 'unlockedChapters', 'progressPercent',
+          'formativeScores', 'updatedAt'
+        ])
+        && request.resource.data.uid == uid
+        && request.resource.data.visitedSections is list
+        && request.resource.data.visitedSections.size() <= 30
+        && request.resource.data.completedChapters is list
+        && request.resource.data.completedChapters.size() == 0
+        && request.resource.data.unlockedChapters is list
+        && request.resource.data.unlockedChapters == ['bab1']
+        && request.resource.data.formativeScores is map
+        && request.resource.data.formativeScores.size() == 0
+        && isValidScore(request.resource.data.progressPercent)
+      );
+
+      allow update: if isTeacher() || (
+        isOwner(uid)
+        && request.resource.data.keys().hasOnly([
+          'uid', 'studentName', 'email', 'kelas', 'visitedSections',
+          'completedChapters', 'unlockedChapters', 'progressPercent',
+          'formativeScores', 'finalEvalScore', 'updatedAt'
+        ])
+        && request.resource.data.uid == uid
+        && request.resource.data.visitedSections is list
+        && request.resource.data.visitedSections.size() <= 30
+        && isValidScore(request.resource.data.progressPercent)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'formativeScores', 'finalEvalScore', 'completedChapters', 'unlockedChapters'
+        ])
+      );
+
+      allow delete: if isTeacher();
     }
 
+    // ================= 5. REKAP NILAI RESMI (grades/{studentId}) =================
+    // Penulisan/perubahan nilai hanya boleh dilakukan oleh Guru atau Backend Tepercaya.
     match /grades/{studentId} {
-      allow read, write: if request.auth != null;
+      allow read: if isOwner(studentId) || isTeacher();
+      allow create, update, delete: if isTeacher();
     }
 
+    // ================= 6. SUBMISI EVALUASI RESMI (submissions/{submissionId}) =================
+    // Siswa tidak boleh menulis skor evaluasi langsung dari klien; nilai dihitung & disimpan Backend Tepercaya.
     match /submissions/{submissionId} {
-      allow read, write: if request.auth != null;
+      allow read: if isTeacher() || (isSignedIn() && resource.data.studentId == request.auth.uid);
+      allow create, update, delete: if isTeacher();
     }
 
+    // ================= 7. BANK SOAL GURU (TERMASUK KUNCI JAWABAN) =================
+    // Berisi `correctKey` dan `explanation` sehingga hanya boleh diakses oleh Guru.
     match /questions/{questionId} {
-      allow read, write: if request.auth != null;
+      allow read, create, update, delete: if isTeacher();
     }
 
+    // ================= 8. SOAL TERPUBLIKASI AMAN UNTUK SISWA =================
+    // Tidak boleh memuat field `correctKey` maupun `explanation`.
+    match /published_questions/{questionId} {
+      allow read: if isSignedIn();
+      allow create, update: if isTeacher()
+        && !('correctKey' in request.resource.data)
+        && !('explanation' in request.resource.data);
+      allow delete: if isTeacher();
+    }
+
+    // ================= 9. LOG AKTIVITAS PANEL GURU (activities/{activityId}) =================
+    // Siswa hanya dapat mencatat aktivitas `student` atas `actorUid` miliknya sendiri (tidak bisa membuat log `eval` atau atas nama siswa lain).
     match /activities/{activityId} {
-      allow read, write: if request.auth != null;
+      allow read: if isTeacher();
+      allow create: if isTeacher() || (
+        isSignedIn()
+        && request.resource.data.keys().hasOnly([
+          'id', 'timestamp', 'title', 'description', 'type', 'actorUid'
+        ])
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.type == 'student'
+      );
+      allow update, delete: if isTeacher();
     }
 
+    // ================= 10. KONFIGURASI BOBOT & KKM (grading_config/{configId}) =================
     match /grading_config/{configId} {
-      allow read, write: if request.auth != null;
+      allow read: if isSignedIn();
+      allow create, update, delete: if isTeacher();
+    }
+
+    // ================= DEFAULT DENY =================
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

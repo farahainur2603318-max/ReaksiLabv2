@@ -260,13 +260,13 @@ export const persistUserAccountMeta = async (profile: UserProfile): Promise<void
   if (!profile.uid) return;
   const existing = readLocalAccountRegistry()[profile.uid];
   const preservedIdentityCompleted = Boolean(profile.identityCompleted || existing?.identityCompleted);
-  const preservedKelas = profile.kelas || existing?.kelas || '';
+  const preservedKelas = (profile.kelas || existing?.kelas || '').trim();
   const preservedName =
     profile.identityCompleted && profile.name
-      ? profile.name
+      ? profile.name.trim()
       : existing?.identityCompleted && existing?.name
-      ? existing.name
-      : profile.name || existing?.name || 'Pengguna ReaksiLab';
+      ? existing.name.trim()
+      : (profile.name || existing?.name || 'Pengguna ReaksiLab').trim();
 
   writeLocalAccountRegistry(profile.uid, {
     kelas: preservedKelas,
@@ -279,19 +279,32 @@ export const persistUserAccountMeta = async (profile: UserProfile): Promise<void
     return;
   }
 
-  void setDoc(
-    doc(dbInstance, 'users', profile.uid),
-    {
-      uid: profile.uid,
-      name: preservedName,
-      email: profile.email,
-      kelas: preservedKelas,
-      identityCompleted: preservedIdentityCompleted,
-      lastSessionMode: profile.role,
-      loginMethod: profile.loginMethod || 'email',
-      lastLoginAt: new Date().toISOString(),
-    },
-    { merge: true }
+  // Jangan pernah menimpa `kelas` / `identityCompleted` di Firestore dengan nilai kosong/false
+  // jika user login dari perangkat baru atau saat pembacaan awal sempat timeout.
+  const payload: Record<string, unknown> = {
+    uid: profile.uid,
+    email: profile.email || existing?.email || '',
+    loginMethod: profile.loginMethod || 'email',
+    lastLoginAt: new Date().toISOString(),
+  };
+
+  if (preservedName) {
+    payload.name = preservedName;
+  }
+  if (preservedKelas) {
+    payload.kelas = preservedKelas;
+  }
+  if (preservedIdentityCompleted) {
+    payload.identityCompleted = true;
+  }
+  if (profile.role === 'siswa') {
+    payload.lastSessionMode = 'siswa';
+  }
+
+  void withTimeout(
+    setDoc(doc(dbInstance, 'users', profile.uid), payload, { merge: true }),
+    4000,
+    'Firestore write user meta'
   ).catch((err) => {
     firestoreUnavailableUntil = Date.now() + FIRESTORE_BACKOFF_MS;
     console.warn('Firestore write user meta ditunda/gagal:', err);
@@ -327,7 +340,7 @@ export const saveStudentIdentityProfile = async (profile: UserProfile): Promise<
   if (finalized.uid && dbInstance && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
     try {
       firestoreUnavailableUntil = 0;
-      await waitForFirebaseAuthReady();
+      await withTimeout(waitForFirebaseAuthReady(), 2500, 'Firebase Auth ready');
       await withTimeout(
         setDoc(
           doc(dbInstance, 'users', finalized.uid),
@@ -341,7 +354,7 @@ export const saveStudentIdentityProfile = async (profile: UserProfile): Promise<
           },
           { merge: true }
         ),
-        4500,
+        3500,
         'Firestore save student identity'
       );
     } catch (err) {
@@ -438,6 +451,15 @@ async function verifyGuruAccessForUser(user: User, teacherPassword: string): Pro
       remainingAttempts: verification.remainingAttempts,
       retryAfterSeconds: verification.retryAfterSeconds,
     };
+  }
+
+  // Segarkan Firebase ID Token jika backend baru saja menetapkan Custom Claim role: 'guru'
+  if (verification.teacherClaimGranted) {
+    try {
+      await withTimeout(user.getIdToken(true), 3500, 'Refresh Firebase ID Token guru');
+    } catch {
+      // Tetap lanjut; sesi backend & teachers/{uid} tetap dapat digunakan
+    }
   }
 }
 

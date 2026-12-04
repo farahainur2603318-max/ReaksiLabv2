@@ -1,6 +1,7 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 import { handleVerifyTeacherRequest } from './server/teacherAuthHandler.mjs';
+import { handleSubmitEvaluationRequest } from './server/evaluationHandler.mjs';
 
 function teacherAuthBackendPlugin(): Plugin {
   const attachRoute = (
@@ -16,6 +17,9 @@ function teacherAuthBackendPlugin(): Plugin {
   ) => {
     middlewares.use('/api/verify-teacher', (req, res) => {
       void handleVerifyTeacherRequest(req, res);
+    });
+    middlewares.use('/api/submit-evaluation', (req, res) => {
+      void handleSubmitEvaluationRequest(req, res);
     });
   };
 

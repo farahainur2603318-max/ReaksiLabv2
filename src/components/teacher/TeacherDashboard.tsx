@@ -89,12 +89,12 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const handleSyncDatabase = useCallback(async () => {
     setIsSyncing(true);
     try {
-      await teacherStorageService.syncAllFromFirestore();
+      await teacherStorageService.syncAllFromFirestore(currentUser);
       refreshData();
     } finally {
       setIsSyncing(false);
     }
-  }, [refreshData]);
+  }, [currentUser, refreshData]);
 
   // Verifikasi ulang token sesi guru ke backend setiap Panel Guru diakses
   useEffect(() => {
@@ -126,12 +126,12 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     let active = true;
     let unsubscribeRealtime: () => void = () => {};
     if (currentUser?.role === 'guru' && sessionCheckStatus === 'verified') {
-      void teacherStorageService.syncAllFromFirestore().then(() => {
+      void teacherStorageService.syncAllFromFirestore(currentUser).then(() => {
         if (active) refreshData();
       });
       unsubscribeRealtime = teacherStorageService.subscribeToFirestoreRealtime(() => {
         if (active) refreshData();
-      });
+      }, currentUser);
     }
     const onDataUpdated = () => refreshData();
     const onSyncStatusUpdated = () => setSyncStatus(teacherStorageService.getSyncStatus());
@@ -157,7 +157,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       window.removeEventListener('storage', onStorageSync);
       window.removeEventListener('online', onOnlineReconnect);
     };
-  }, [currentUser?.role, sessionCheckStatus, refreshData, handleSyncDatabase]);
+  }, [currentUser, sessionCheckStatus, refreshData, handleSyncDatabase]);
 
   // Handlers untuk Siswa
   const handleSaveStudent = (student: StudentItem) => {
@@ -454,34 +454,6 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         </header>
 
         <div className="teacher-content-container">
-          {syncStatus.state === 'error' && (
-            <div
-              className="auth-feedback-banner feedback-error"
-              role="alert"
-              style={{ marginBottom: '1rem', justifyContent: 'space-between', alignItems: 'center' }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <span className="feedback-icon" aria-hidden="true">⚠️</span>
-                <span className="feedback-text">
-                  <strong>Sinkronisasi Cloud Firestore Terhambat:</strong>{' '}
-                  {syncStatus.errorMessage}
-                  {syncStatus.pendingCount > 0
-                    ? ` (${syncStatus.pendingCount} data menunggu antrean unggah).`
-                    : ''}
-                </span>
-              </div>
-              <button
-                type="button"
-                className="btn-empty-reset"
-                onClick={() => void handleSyncDatabase()}
-                disabled={isSyncing}
-                style={{ flexShrink: 0 }}
-              >
-                🔄 Coba Ulang
-              </button>
-            </div>
-          )}
-
           {activeTab === 'students' && (
             <StudentManagerTab
               students={students}

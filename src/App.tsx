@@ -120,47 +120,51 @@ export const App: React.FC = () => {
     if (syncedUidRef.current !== uidKey) {
       syncedUidRef.current = uidKey;
       teacherStorageService.syncLoggedInUser(currentUser);
-      void teacherStorageService.flushUserRecordsToFirestore(currentUser);
-      void teacherStorageService.syncAllFromFirestore().then(() => {
-        const syncedStudent = teacherStorageService.getStudentRecordForUser(
-          currentUser.uid,
-          currentUser.email
-        );
-        if (syncedStudent?.identityCompleted && syncedStudent.kelas) {
-          setCurrentUser((prev) => {
-            if (!prev || (prev.uid !== syncedStudent.id && prev.email !== syncedStudent.email)) {
-              return prev;
-            }
-            if (
-              prev.identityCompleted &&
-              prev.name === syncedStudent.name &&
-              prev.kelas === syncedStudent.kelas
-            ) {
-              return prev;
-            }
-            const updated: UserProfile = {
-              ...prev,
-              name: syncedStudent.name || prev.name,
-              kelas: syncedStudent.kelas,
-              identityCompleted: true,
-            };
-            saveTabUserProfile(updated);
-            return updated;
-          });
-        }
-        refreshStudentProgress();
+      void teacherStorageService.flushUserRecordsToFirestore(currentUser).then(() => {
+        void teacherStorageService.syncAllFromFirestore(currentUser).then(() => {
+          const syncedStudent = teacherStorageService.getStudentRecordForUser(
+            currentUser.uid,
+            currentUser.email
+          );
+          if (syncedStudent?.identityCompleted && syncedStudent.kelas) {
+            setCurrentUser((prev) => {
+              if (!prev || (prev.uid !== syncedStudent.id && prev.email !== syncedStudent.email)) {
+                return prev;
+              }
+              if (
+                prev.identityCompleted &&
+                prev.name === syncedStudent.name &&
+                prev.kelas === syncedStudent.kelas
+              ) {
+                return prev;
+              }
+              const updated: UserProfile = {
+                ...prev,
+                name: syncedStudent.name || prev.name,
+                kelas: syncedStudent.kelas,
+                identityCompleted: true,
+              };
+              saveTabUserProfile(updated);
+              return updated;
+            });
+          }
+          refreshStudentProgress();
+        });
       });
     }
 
-    const unsubscribeRealtime = teacherStorageService.subscribeToFirestoreRealtime(refreshStudentProgress);
+    const unsubscribeRealtime = teacherStorageService.subscribeToFirestoreRealtime(
+      refreshStudentProgress,
+      currentUser
+    );
     const onStorageSync = (e: StorageEvent) => {
       if (e.key && e.key.startsWith('reaksilab_')) {
         refreshStudentProgress();
       }
     };
     const onOnlineReconnect = () => {
-      void teacherStorageService.flushPendingWrites().then(() => {
-        void teacherStorageService.syncAllFromFirestore().then(refreshStudentProgress);
+      void teacherStorageService.flushPendingWrites(currentUser).then(() => {
+        void teacherStorageService.syncAllFromFirestore(currentUser).then(refreshStudentProgress);
       });
     };
     window.addEventListener('reaksilab-data-updated', refreshStudentProgress);
@@ -259,9 +263,10 @@ export const App: React.FC = () => {
 
       saveTabUserProfile(profile);
       void persistUserAccountMeta(profile);
-      void teacherStorageService.flushPendingWrites().then(() => {
-        void teacherStorageService.flushUserRecordsToFirestore(profile);
-        void teacherStorageService.syncAllFromFirestore();
+      void teacherStorageService.flushPendingWrites(profile).then(() => {
+        void teacherStorageService.flushUserRecordsToFirestore(profile).then(() => {
+          void teacherStorageService.syncAllFromFirestore(profile);
+        });
       });
     });
 

@@ -161,4 +161,5 @@ export interface TeacherActivity {
   title: string;
   description: string;
   type: 'student' | 'grade' | 'question' | 'eval' | 'system';
+  actorUid?: string;
 }

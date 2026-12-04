@@ -17,6 +17,7 @@ export interface VerifyTeacherPasswordResult {
   verified: boolean;
   sessionToken?: string;
   expiresAt?: number;
+  teacherClaimGranted?: boolean;
   locked?: boolean;
   remainingAttempts?: number;
   maxAttempts?: number;
@@ -85,6 +86,7 @@ export async function verifyTeacherPasswordWithBackend(
     const data = (await response.json().catch(() => ({}))) as Partial<VerifyTeacherPasswordResult> & {
       uid?: string;
       email?: string;
+      teacherClaimGranted?: boolean;
     };
 
     if (!response.ok || !data.verified || !data.sessionToken || !data.uid) {
@@ -111,6 +113,7 @@ export async function verifyTeacherPasswordWithBackend(
       verified: true,
       sessionToken: data.sessionToken,
       expiresAt: data.expiresAt,
+      teacherClaimGranted: Boolean(data.teacherClaimGranted),
       message: data.message || 'Verifikasi sandi guru berhasil.',
     };
   } catch {
