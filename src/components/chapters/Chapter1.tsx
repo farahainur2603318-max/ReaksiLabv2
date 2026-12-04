@@ -661,7 +661,7 @@ export const Chapter1: React.FC<Chapter1Props> = ({ currentUser, onBackToHome, o
                 Jika Laju Mobil Adalah Jarak per Jam, Apa yang Berubah dalam Laju Reaksi Kimia?
               </h2>
               <p className="spark-desc">
-                Dalam ilmu Fisika, kelajuan mobil diukur dari seberapa jauh jarak berpindah dalam selang waktu tertentu (v = Δs/Δt, misalnya 60 km/jam).
+                Dalam ilmu Fisika, kelajuan mobil diukur dari seberapa jauh jarak berpindah dalam selang waktu tertentu (<code>v = Δs/Δt</code>, misalnya 60 km/jam).
                 Dalam reaksi kimia di wadah tertutup, cairan tidak berpindah ke kota lain. <strong>Besaran apa yang berubah terhadap waktu untuk menyatakan seberapa cepat reaksi terjadi?</strong>
               </p>
             </div>
@@ -695,7 +695,7 @@ export const Chapter1: React.FC<Chapter1Props> = ({ currentUser, onBackToHome, o
                   </p>
                   <div className="mini-formula-pill">Δ[R] = [R]akhir − [R]awal &lt; 0</div>
                   <p>
-                    Agar nilai kelajuan <em>(v)</em> yang dihasilkan tetap bernilai <strong>positif</strong> (karena di alam kelajuan tidak bernilai negatif), rumus diberi tanda minus penyeimbang: <code>v = −(Δ[R]/Δt)</code>.
+                    Agar nilai kelajuan <em>(v)</em> yang dihasilkan tetap bernilai <strong>positif</strong> (karena di alam kelajuan tidak bernilai negatif), rumus diberi tanda minus penyeimbang: <span className="formula-nowrap"><code>v = −(Δ[R]/Δt)</code>.</span>
                   </p>
                 </div>
               </div>
@@ -867,11 +867,11 @@ export const Chapter1: React.FC<Chapter1Props> = ({ currentUser, onBackToHome, o
               <p className="concept-paragraph">
                 Perbandingan laju berkurangnya pereaksi dan bertambahnya produk sebanding dengan perbandingan koefisien reaksinya masing-masing:
               </p>
-              <div className="ratio-formula-box">
+              <div className="ratio-formula-box formula-nowrap-box">
                 v = − 1/a (Δ[A]/Δt) = − 1/b (Δ[B]/Δt) = + 1/c (Δ[C]/Δt) = + 1/d (Δ[D]/Δt)
               </div>
               <div className="ratio-summary-tag">
-                Maka berlaku perbandingan: <strong>v_A : v_B : v_C : v_D = a : b : c : d</strong>
+                Maka berlaku perbandingan: <code>v_A : v_B : v_C : v_D = a : b : c : d</code>
               </div>
             </div>
 
@@ -1485,8 +1485,11 @@ export const Chapter1: React.FC<Chapter1Props> = ({ currentUser, onBackToHome, o
 
                       <div className="app-data-box">
                         <strong>Korelasi Laju dan Waktu Reaksi:</strong>
-                        <div className="mini-formula-pill" style={{ margin: '8px 0' }}>
-                          Laju Reaksi (v) berbanding terbalik dengan Waktu (v ∝ 1 / t)
+                        <p style={{ fontSize: '0.82rem', color: '#334155', margin: '6px 0 4px' }}>
+                          Laju Reaksi (<em>v</em>) berbanding terbalik dengan Waktu (<em>t</em>):
+                        </p>
+                        <div className="mini-formula-pill" style={{ margin: '2px 0 8px' }}>
+                          v ∝ 1 / t
                         </div>
                         <p style={{ fontSize: '0.82rem', color: '#475569', margin: 0 }}>
                           Jika tanda silang hilang dalam waktu 15 detik, laju reaksinya 4 kali lebih cepat dibanding jika tanda silang hilang dalam waktu 60 detik.
@@ -1568,7 +1571,7 @@ export const Chapter1: React.FC<Chapter1Props> = ({ currentUser, onBackToHome, o
                   <div className="pill-icon">🔬</div>
                   <div className="pill-body">
                     <strong>4. Pengamatan &amp; Pengukuran Makroskopis (Subbab 1.4):</strong>
-                    <p>Karena molekul submikroskopis tidak terlihat kasat mata, laju diukur melalui fenomena fisik teramati di laboratorium: penampungan pertambahan volume gas (misal gas H₂ dengan buret gas/syringe), pengurangan massa campuran pada sistem terbuka (pelepasan gas CO₂), atau pengukuran waktu kekeruhan endapan (seperti endapan belerang S dengan metode disappearing cross di mana v ∝ 1/t).</p>
+                    <p>Karena molekul submikroskopis tidak terlihat kasat mata, laju diukur melalui fenomena fisik teramati di laboratorium: penampungan pertambahan volume gas (misal gas H₂ dengan buret gas/syringe), pengurangan massa campuran pada sistem terbuka (pelepasan gas CO₂), atau pengukuran waktu kekeruhan endapan (seperti endapan belerang S dengan metode disappearing cross di mana <span className="formula-nowrap"><code>v ∝ 1/t</code>).</span></p>
                   </div>
                 </div>
               </div>

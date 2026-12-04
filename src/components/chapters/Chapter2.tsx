@@ -756,7 +756,7 @@ export const Chapter2: React.FC<Chapter2Props> = ({ currentUser, onBackToHome, o
                   <div className="pill-icon">📈</div>
                   <div className="pill-body">
                     <strong>2. Korelasi Frekuensi:</strong>
-                    <p>Laju reaksi berbanding lurus dengan frekuensi tumbukan per satuan waktu (v ∝ Z). Semakin sering partikel bertabrakan, semakin besar peluang terjadinya reaksi.</p>
+                    <p>Laju reaksi berbanding lurus dengan frekuensi tumbukan per satuan waktu (<code>v ∝ Z</code>). Semakin sering partikel bertabrakan, semakin besar peluang terjadinya reaksi.</p>
                   </div>
                 </div>
 
@@ -937,7 +937,7 @@ export const Chapter2: React.FC<Chapter2Props> = ({ currentUser, onBackToHome, o
                 dengan distribusi energi kinetik yang berbeda-beda (distribusi Maxwell-Boltzmann). Saat bertabrakan, sebagian besar
                 tumbukan berupa <strong>tumbukan lenting sempurna (elastis)</strong>: partikel memantul kembali seperti bola biliar
                 tanpa terjadi pemutusan atau pembentukan ikatan kimia. Hanya sebagian kecil tumbukan bertenaga cukup dan tepat arah yang
-                membentuk molekul produk baru (<strong>A + B → AB</strong>).
+                membentuk molekul produk baru (<code>A + B → AB</code>).
               </p>
 
               {/* Analogi Kehidupan Sehari-hari */}
@@ -1805,7 +1805,7 @@ export const Chapter2: React.FC<Chapter2Props> = ({ currentUser, onBackToHome, o
                   <div className="legend-item">
                     <div className="legend-symbol">ΔH</div>
                     <div className="legend-desc">
-                      <strong>Perubahan Entalpi:</strong> Selisih energi produk dikurangi pereaksi (ΔH = E_produk − E_pereaksi). Bernilai negatif pada eksoterm dan positif pada endoterm.
+                      <strong>Perubahan Entalpi:</strong> Selisih energi produk dikurangi pereaksi (<code>ΔH = E_produk − E_pereaksi</code>). Bernilai negatif pada eksoterm dan positif pada endoterm.
                     </div>
                   </div>
                 </div>
@@ -1959,7 +1959,7 @@ export const Chapter2: React.FC<Chapter2Props> = ({ currentUser, onBackToHome, o
                   <div className="pill-icon">💥</div>
                   <div className="pill-body">
                     <strong>1. Teori Tumbukan (Subbab 2.1):</strong>
-                    <p>Reaksi kimia hanya terjadi jika partikel-partikel pereaksi saling bertumbukan fisik secara langsung. Laju reaksi berbanding lurus dengan frekuensi tumbukan total per satuan waktu (v ∝ Z).</p>
+                    <p>Reaksi kimia hanya terjadi jika partikel-partikel pereaksi saling bertumbukan fisik secara langsung. Laju reaksi berbanding lurus dengan frekuensi tumbukan total per satuan waktu (<code>v ∝ Z</code>).</p>
                   </div>
                 </div>
 
@@ -1975,7 +1975,7 @@ export const Chapter2: React.FC<Chapter2Props> = ({ currentUser, onBackToHome, o
                   <div className="pill-icon">🎯</div>
                   <div className="pill-body">
                     <strong>3. Tumbukan Efektif vs Tidak Efektif (Subbab 2.3):</strong>
-                    <p>Hanya tumbukan yang memenuhi 2 syarat mutlak sekaligus yang menghasilkan reaksi: energi kinetik partikel harus cukup (E ≥ Ea) DAN orientasi geometri molekul harus tepat saling berhadapan.</p>
+                    <p>Hanya tumbukan yang memenuhi 2 syarat mutlak sekaligus yang menghasilkan reaksi: energi kinetik partikel harus cukup (<code>E ≥ Ea</code>) DAN orientasi geometri molekul harus tepat saling berhadapan.</p>
                   </div>
                 </div>
 

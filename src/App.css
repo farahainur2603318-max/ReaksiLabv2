@@ -1714,7 +1714,9 @@
   font-size: 1.35rem;
   font-weight: 700;
   color: var(--lab-primary);
-  min-width: 380px;
+  white-space: nowrap;
+  flex-wrap: nowrap;
+  min-width: max-content;
 }
 
 .equation-term {
@@ -1841,6 +1843,7 @@
   font-size: 0.82rem;
   line-height: 1.45;
   color: var(--text-body);
+  min-width: 0;
 }
 
 .legend-unit {
@@ -6873,6 +6876,10 @@
   padding: 0.45rem 0.85rem;
   display: inline-block;
   margin: 0.45rem 0;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  vertical-align: middle;
 }
 
 .equation-highlight-box {
@@ -6886,6 +6893,9 @@
   border-radius: 10px;
   margin: 0.75rem 0;
   letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow-x: auto;
+  max-width: 100%;
 }
 
 .ratio-formula-box {
@@ -6898,6 +6908,12 @@
   border-radius: 8px;
   border-left: 4px solid #2563eb;
   margin: 0.65rem 0;
+}
+
+.formula-nowrap-box {
+  white-space: nowrap;
+  overflow-x: auto;
+  max-width: 100%;
 }
 
 .ratio-summary-tag {
@@ -7278,6 +7294,7 @@
   flex-direction: column;
   gap: 0.2rem;
   flex: 1;
+  min-width: 0;
 }
 
 .step-body strong {
@@ -7292,6 +7309,11 @@
   padding: 0.35rem 0.5rem;
   border-radius: 4px;
   color: #1e293b;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow-x: auto;
 }
 
 .step-note {
@@ -7710,6 +7732,10 @@
   font-size: 0.76rem;
   font-weight: 700;
   color: #0369a1;
+  display: inline-block;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .apparatus-selector-tabs {
@@ -7903,6 +7929,11 @@
   line-height: 1;
 }
 
+.pill-body {
+  min-width: 0;
+  flex: 1;
+}
+
 .pill-body strong {
   font-size: 0.95rem;
   color: #173b78;
@@ -7922,8 +7953,13 @@
   font-size: 0.82rem;
   background: #eff6ff;
   color: #1d4ed8;
-  padding: 0.1rem 0.35rem;
+  padding: 0.12rem 0.38rem;
   border-radius: 4px;
+  display: inline-block;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  vertical-align: middle;
 }
 
 /* 9. Quiz Formative Feedback Additions */
@@ -8102,6 +8138,7 @@
   border-radius: 9999px;
   background: #e2e8f0;
   color: #475569;
+  white-space: nowrap;
 }
 
 .scenario-cond-badge.ok {
@@ -9102,6 +9139,11 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+}
+
+.ch4-proc-step > div {
+  min-width: 0;
+  flex: 1;
 }
 
 .ch4-proc-step strong {

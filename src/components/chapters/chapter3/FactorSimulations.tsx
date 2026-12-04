@@ -1044,7 +1044,7 @@ export const CatalystSimulation: React.FC = () => {
               ⚡ <strong>Efek Katalis:</strong> Ambang <em>Ea</em> turun dari 75 menjadi 49 kJ/mol → jauh lebih banyak molekul H₂O₂ pada 25 °C melampaui ambang!
             </div>
             <div className="insight-bullet">
-              📌 <strong>Termodinamika Tetap:</strong> Kedua jalur berawal dan berakhir di tingkat energi yang sama (ΔH = −196 kJ/mol tidak berubah).
+              📌 <strong>Termodinamika Tetap:</strong> Kedua jalur berawal dan berakhir di tingkat energi yang sama (<span className="formula-nowrap">ΔH = −196 kJ/mol</span> tidak berubah).
             </div>
           </div>
         </div>
@@ -1327,7 +1327,7 @@ export const PressureSimulation: React.FC = () => {
               💨 <strong>Tekanan Parsial Pereaksi:</strong> {partialPLabel} • <strong>Frekuensi Tumbukan NO–O₂:</strong> {relCollision}
             </div>
             <div className="insight-bullet">
-              📌 <strong>Kesimpulan Kritis:</strong> Menambah gas inert He(g) pada volume tetap menaikkan P_total ke 2,0 atm, namun konsentrasi (n/V) dan P_parsial pereaksi tetap 1,0 atm sehingga laju reaksi tidak berubah!
+              📌 <strong>Kesimpulan Kritis:</strong> Menambah gas inert He(g) pada volume tetap menaikkan <span className="formula-nowrap">P_total</span> ke 2,0 atm, namun konsentrasi (<span className="formula-nowrap">M = n/V</span>) dan <span className="formula-nowrap">P_parsial</span> pereaksi tetap 1,0 atm sehingga laju reaksi tidak berubah!
             </div>
           </div>
         </div>

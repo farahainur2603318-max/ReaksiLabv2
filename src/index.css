@@ -115,12 +115,26 @@ p:last-child {
 code {
   font-family: var(--font-mono);
   font-size: 0.88em;
-  padding: 0.2em 0.45em;
+  padding: 0.16em 0.45em;
   border-radius: var(--radius-xs);
   background-color: var(--lab-surface-subtle);
   border: 1px solid var(--lab-border);
   color: var(--lab-primary);
   font-weight: 600;
+  display: inline-block;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  vertical-align: middle;
+  line-height: 1.35;
+}
+
+.formula-nowrap {
+  display: inline-block;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  vertical-align: middle;
 }
 
 /* Tombol Dasar */

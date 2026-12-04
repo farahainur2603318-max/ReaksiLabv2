@@ -760,30 +760,30 @@ export const RateLawOrderExplorer: React.FC = () => {
       <div className="ch4-order-metrics-grid">
         {(mode === '0' || mode === 'compare') && (
           <div className="ch4-order-stat-card ord0">
-            <div className="stat-head">Orde 0 • v = k [A]⁰</div>
-            <div className="stat-formula">Satuan k: <code>M·s⁻¹</code> (k = 0,50 M·s⁻¹)</div>
+            <div className="stat-head">Orde 0 • <span className="formula-nowrap">v = k [A]⁰</span></div>
+            <div className="stat-formula">Satuan k: <code>M·s⁻¹</code> (<span className="formula-nowrap">k = 0,50 M·s⁻¹</span>)</div>
             <div className="stat-val">
-              v = {formatNum(vOrder0, 3)} M·s⁻¹ <span>({formatNum(relRate0, 1)}× acuan)</span>
+              <span className="formula-nowrap">v = {formatNum(vOrder0, 3)} M·s⁻¹</span> <span>({formatNum(relRate0, 1)}× acuan)</span>
             </div>
             <p>Contoh: 2 NH₃(g) → N₂(g) + 3 H₂(g) pada permukaan katalis tungsten (W) jenuh.</p>
           </div>
         )}
         {(mode === '1' || mode === 'compare') && (
           <div className="ch4-order-stat-card ord1">
-            <div className="stat-head">Orde 1 • v = k [A]¹</div>
-            <div className="stat-formula">Satuan k: <code>s⁻¹</code> (k = 0,50 s⁻¹)</div>
+            <div className="stat-head">Orde 1 • <span className="formula-nowrap">v = k [A]¹</span></div>
+            <div className="stat-formula">Satuan k: <code>s⁻¹</code> (<span className="formula-nowrap">k = 0,50 s⁻¹</span>)</div>
             <div className="stat-val">
-              v = {formatNum(vOrder1, 3)} M·s⁻¹ <span>({formatNum(relRate1, 1)}× acuan)</span>
+              <span className="formula-nowrap">v = {formatNum(vOrder1, 3)} M·s⁻¹</span> <span>({formatNum(relRate1, 1)}× acuan)</span>
             </div>
             <p>Contoh: SO₂Cl₂(g) → SO₂(g) + Cl₂(g); penguraian berbanding lurus dengan [A].</p>
           </div>
         )}
         {(mode === '2' || mode === 'compare') && (
           <div className="ch4-order-stat-card ord2">
-            <div className="stat-head">Orde 2 • v = k [A]²</div>
-            <div className="stat-formula">Satuan k: <code>M⁻¹·s⁻¹</code> (k = 0,50 M⁻¹·s⁻¹)</div>
+            <div className="stat-head">Orde 2 • <span className="formula-nowrap">v = k [A]²</span></div>
+            <div className="stat-formula">Satuan k: <code>M⁻¹·s⁻¹</code> (<span className="formula-nowrap">k = 0,50 M⁻¹·s⁻¹</span>)</div>
             <div className="stat-val">
-              v = {formatNum(vOrder2, 4)} M·s⁻¹ <span>({formatNum(relRate2, 2)}× acuan)</span>
+              <span className="formula-nowrap">v = {formatNum(vOrder2, 4)} M·s⁻¹</span> <span>({formatNum(relRate2, 2)}× acuan)</span>
             </div>
             <p>Contoh: 2 NO₂(g) → 2 NO(g) + O₂(g) pada suhu tinggi; efek kuadratik.</p>
           </div>

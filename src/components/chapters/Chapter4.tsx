@@ -310,7 +310,7 @@ export const Chapter4: React.FC<Chapter4Props> = ({
                       <span className="formula-sheet-ref">Reaksi Umum: a A + b B → c C + d D</span>
                     </div>
                     <div className="formula-display-container">
-                      <div className="formula-equation" style={{ fontSize: '1.05rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+                      <div className="formula-equation" style={{ fontSize: '1.05rem', gap: '0.5rem' }}>
                         <span className="symbol-var">v<sub>reaksi</sub></span>
                         <span className="equation-equals">=</span>
                         <span>−(1/a) · Δ[A]/Δt</span>
@@ -342,7 +342,7 @@ export const Chapter4: React.FC<Chapter4Props> = ({
 
                     <div className="bab3-theory-block">
                       <h4>2. Hubungan Rasio Stoikiometri Antarspesi</h4>
-                      <div className="ratio-formula-box" style={{ fontSize: '0.86rem' }}>
+                      <div className="ratio-formula-box formula-nowrap-box" style={{ fontSize: '0.86rem' }}>
                         v_A : v_B : v_C : v_D = a : b : c : d
                       </div>
                       <p style={{ marginTop: '0.6rem' }}>
@@ -440,7 +440,9 @@ export const Chapter4: React.FC<Chapter4Props> = ({
                 <div className="concept-explanation-card">
                   <div className="concept-card-top">
                     <span className="concept-tag">HUKUM LAJU, ORDE REAKSI, &amp; TETAPAN k</span>
-                    <h3 className="concept-title">Memahami Bentuk Matematis v = k [A]ᵐ [B]ⁿ dan Pembedaannya</h3>
+                    <h3 className="concept-title">
+                      Memahami Bentuk Matematis <span className="formula-nowrap">v = k [A]ᵐ [B]ⁿ</span> dan Pembedaannya
+                    </h3>
                   </div>
 
                   <div className="lab-formula-box" style={{ marginBottom: '1.25rem' }}>
